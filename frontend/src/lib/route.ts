@@ -11,6 +11,7 @@ export type Route =
   | { page: 'event'; slug: string }
   | { page: 'partner' }
   | { page: 'contact' }
+  | { page: 'admin'; section: 'dashboard' | 'login' | 'accounts' }
   | { page: 'not-found' };
 
 const NAVIGATION_EVENT = 'csec:navigation';
@@ -33,12 +34,17 @@ export function parseRoute(pathname: string): Route {
     if (parts[0] === 'events') return { page: 'events' };
     if (parts[0] === 'partner') return { page: 'partner' };
     if (parts[0] === 'contact') return { page: 'contact' };
+    if (parts[0] === 'admin') return { page: 'admin', section: 'dashboard' };
     return { page: 'not-found' };
   }
   if (parts.length === 2 && parts[1]) {
     if (parts[0] === 'divisions') return { page: 'division', slug: parts[1] };
     if (parts[0] === 'projects') return { page: 'project', slug: parts[1] };
     if (parts[0] === 'events') return { page: 'event', slug: parts[1] };
+    if (parts[0] === 'admin' && parts[1] === 'login') return { page: 'admin', section: 'login' };
+    if (parts[0] === 'admin' && parts[1] === 'accounts') {
+      return { page: 'admin', section: 'accounts' };
+    }
   }
   return { page: 'not-found' };
 }

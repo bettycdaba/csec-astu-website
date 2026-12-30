@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link } from './components/Link';
 import { sections, isCurrentSection } from './data/navigation';
 import { getAbout, getContact, getDivision, getDivisions, getEvent, getEvents, getHome, getPartner, getProject, getProjects } from './services/contentService';
@@ -6,6 +6,8 @@ import type { AboutView, ContactView, DivisionSummary, DivisionView, EventGroups
 import { useContent } from './lib/useContent';
 import { parseRoute, usePageTitle, usePathname } from './lib/route';
 import { eventStatusLabel, formatEventSchedule } from './lib/format';
+
+const AdminApp = lazy(() => import('./features/auth/AdminApp'));
 
 const batchOneSections = sections;
 
@@ -257,6 +259,13 @@ function PlaceholderPage() {
 function App() {
   const pathname = usePathname();
   const route = parseRoute(pathname);
+  if (route.page === 'admin') {
+    return (
+      <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-sm text-slate-700">Loading administration...</div>}>
+        <AdminApp section={route.section} />
+      </Suspense>
+    );
+  }
   let content: React.ReactNode;
   if (route.page === 'home') content = <HomePage />;
   else if (route.page === 'about') content = <AboutPage />;
