@@ -1,12 +1,25 @@
-import app from './app.js';
+import { createApp } from './app.js';
+import { loadConfig } from './config/env.js';
+import { disconnectPrisma } from './config/prisma.js';
 
-const configuredPort = process.env.PORT?.trim();
-const port = configuredPort ? Number(configuredPort) : 3000;
+const config = loadConfig();
+const app = createApp({ config });
 
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error('PORT must be an integer between 1 and 65535.');
+const server = app.listen(config.port, () => {
+  console.log(`API listening on port ${config.port}`);
+});
+
+async function shutdown(signal: string): Promise<void> {
+  console.log(`Received ${signal}, shutting down...`);
+  server.close(async () => {
+    await disconnectPrisma();
+    process.exit(0);
+  });
 }
 
-app.listen(port, () => {
-  console.log(`API listening on port ${port}`);
+process.on('SIGINT', () => {
+  void shutdown('SIGINT');
+});
+process.on('SIGTERM', () => {
+  void shutdown('SIGTERM');
 });
