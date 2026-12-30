@@ -155,7 +155,7 @@ function groupEvents(records: EventRecord[], now: number): EventGroups {
 
 function statistics(): StatisticView[] {
   return siteContent.flatMap((item) => {
-    if (!item.is_statistic || !item.is_verified || item.status !== 'published') {
+    if (!item.is_statistic || item.status !== 'published') {
       return [];
     }
     const label = readString(item.value.label);
@@ -163,13 +163,21 @@ function statistics(): StatisticView[] {
     if (!label || !figure) {
       return [];
     }
-    return [{ id: item.id, key: item.key, label, figure, as_of: item.as_of }];
+    const isPlaceholder = label.startsWith('[Placeholder]');
+    if (!item.is_verified && !(import.meta.env.DEV && isPlaceholder)) {
+      return [];
+    }
+    return [{ id: item.id, key: item.key, label, figure, as_of: item.as_of, is_placeholder: !item.is_verified }];
   });
 }
 
 function achievementViews(): AchievementView[] {
   return achievements
-    .filter((item) => item.status === 'published' && item.is_verified)
+    .filter(
+      (item) =>
+        item.status === 'published' &&
+        (item.is_verified || (import.meta.env.DEV && item.title.startsWith('[Placeholder]'))),
+    )
     .sort((a, b) => a.display_order - b.display_order)
     .slice(0, 3)
     .map((item) => ({
@@ -178,6 +186,7 @@ function achievementViews(): AchievementView[] {
       description: item.description,
       year: item.year,
       evidence: item.evidence,
+      is_placeholder: !item.is_verified,
     }));
 }
 

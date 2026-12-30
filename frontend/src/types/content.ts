@@ -127,6 +127,7 @@ export type AchievementView = {
   description: string;
   year: number | null;
   evidence: string | null;
+  is_placeholder?: boolean;
 };
 
 export type TimelineView = {
@@ -145,6 +146,7 @@ export type StatisticView = {
   label: string;
   figure: string;
   as_of: string | null;
+  is_placeholder?: boolean;
 };
 
 export type DivisionSummary = {
