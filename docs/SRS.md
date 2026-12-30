@@ -11,7 +11,7 @@ alt="Official CSEC ASTU logo" />
 <td><p><strong>SOFTWARE REQUIREMENTS SPECIFICATION</strong></p>
 <p><strong>CSEC ASTU</strong></p>
 <p>Portfolio Website</p>
-<p>Computing and Software Engineering Club</p>
+<p>Computer Science and Engineering Club (CSEC)</p>
 <p>Adama Science and Technology University</p>
 <p>csec-astu.org</p></td>
 </tr>
@@ -308,7 +308,7 @@ and former members, and other technology communities.
 
 | **Term**           | **Definition**                                                                                                        |
 |--------------------|-----------------------------------------------------------------------------------------------------------------------|
-| CSEC               | Computing and Software Engineering Club.                                                                              |
+| CSEC               | Computer Science and Engineering Club.                                                                                 |
 | ASTU               | Adama Science and Technology University.                                                                              |
 | ETCPC / ICPC       | ETCPC: described in the brief as Ethiopia’s ICPC pathway contest. ICPC: International Collegiate Programming Contest. |
 | CMS                | Content management system.                                                                                            |

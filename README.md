@@ -1,4 +1,4 @@
-# CSEC ASTU Portfolio Website
+# Computer Science and Engineering Club (CSEC) ASTU Portfolio Website
 
 The project is scaffolded as separate React/Vite frontend and Express/TypeScript
 backend applications. The product requirements are in [docs/SRS.md](docs/SRS.md).

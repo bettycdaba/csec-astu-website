@@ -1,4 +1,4 @@
-# CSEC ASTU Portfolio Website
+# Computer Science and Engineering Club (CSEC) ASTU Portfolio Website
 
 - The source of truth is docs/SRS.md. Build only the requirement IDs you are asked for.
 - Stack: React, TypeScript (strict), Vite, Tailwind CSS; Node.js, Express; PostgreSQL with Prisma ORM.

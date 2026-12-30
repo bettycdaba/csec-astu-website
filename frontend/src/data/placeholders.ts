@@ -38,7 +38,7 @@ export const siteContent: SiteContent[] = [
     id: id(60),
     key: 'home.hero',
     value: {
-      heading: 'Computing and Software Engineering Club',
+      heading: 'Computer Science and Engineering Club (CSEC)',
       introduction: '[Placeholder] The approved introduction will appear here.',
     },
     is_statistic: false,
