@@ -7,3 +7,622 @@ datasource db {
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
+
+enum AdminRole {
+  content_admin
+  super_admin
+
+  @@map("admin_role")
+}
+
+enum ContentStatus {
+  draft
+  published
+  hidden
+
+  @@map("content_status")
+}
+
+enum EventStatus {
+  scheduled
+  postponed
+  cancelled
+  completed
+
+  @@map("event_status")
+}
+
+enum PersonType {
+  member
+  alumni
+
+  @@map("person_type")
+}
+
+enum InquiryStatus {
+  new
+  under_review
+  contacted
+  accepted
+  closed
+
+  @@map("inquiry_status")
+}
+
+enum PartnershipInterest {
+  sponsorship
+  workshop
+  mentorship
+  collaboration
+  internship
+  recruitment
+  other
+
+  @@map("partnership_interest")
+}
+
+enum ArticleCategory {
+  technical_insight
+  project_story
+  event_recap
+  competition
+  announcement
+
+  @@map("article_category")
+}
+
+enum SyncStatus {
+  pending
+  succeeded
+  failed
+
+  @@map("sync_status")
+}
+
+model AdminUser {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String
+  email        String    @unique
+  passwordHash String?   @map("password_hash")
+  role         AdminRole @default(content_admin)
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions            Session[]
+  invitationsSent     Invitation[]    @relation("InvitationInvitedBy")
+  passwordResets      PasswordReset[] @relation("PasswordResetUser")
+  passwordResetsSent  PasswordReset[] @relation("PasswordResetIssuedBy")
+  uploadedMedia       MediaAsset[]
+  consentRecordsAdded ConsentRecord[]
+  inquiryNotes        InquiryNote[]
+  backupSyncs         BackupSync[]
+  auditLogs           AuditLog[]
+
+  siteContentsCreated    SiteContent[]   @relation("SiteContentCreatedBy")
+  siteContentsUpdated    SiteContent[]   @relation("SiteContentUpdatedBy")
+  siteContentsPublished  SiteContent[]   @relation("SiteContentPublishedBy")
+  achievementsCreated    Achievement[]   @relation("AchievementCreatedBy")
+  achievementsUpdated    Achievement[]   @relation("AchievementUpdatedBy")
+  achievementsPublished  Achievement[]   @relation("AchievementPublishedBy")
+  timelineEntriesCreated TimelineEntry[] @relation("TimelineEntryCreatedBy")
+  timelineEntriesUpdated TimelineEntry[] @relation("TimelineEntryUpdatedBy")
+  timelineEntriesPub     TimelineEntry[] @relation("TimelineEntryPublishedBy")
+  divisionsCreated       Division[]      @relation("DivisionCreatedBy")
+  divisionsUpdated       Division[]      @relation("DivisionUpdatedBy")
+  divisionsPublished     Division[]      @relation("DivisionPublishedBy")
+  projectsCreated        Project[]       @relation("ProjectCreatedBy")
+  projectsUpdated        Project[]       @relation("ProjectUpdatedBy")
+  projectsPublished      Project[]       @relation("ProjectPublishedBy")
+  peopleCreated          Person[]        @relation("PersonCreatedBy")
+  peopleUpdated          Person[]        @relation("PersonUpdatedBy")
+  peoplePublished        Person[]        @relation("PersonPublishedBy")
+  eventsCreated          Event[]         @relation("EventCreatedBy")
+  eventsUpdated          Event[]         @relation("EventUpdatedBy")
+  eventsPublished        Event[]         @relation("EventPublishedBy")
+  articlesCreated        Article[]       @relation("ArticleCreatedBy")
+  articlesUpdated        Article[]       @relation("ArticleUpdatedBy")
+  articlesPublished      Article[]       @relation("ArticlePublishedBy")
+
+  @@map("admin_user")
+}
+
+model Session {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  user AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("session")
+}
+
+model Invitation {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email     String
+  role      AdminRole @default(content_admin)
+  tokenHash String    @unique @map("token_hash")
+  invitedBy String    @map("invited_by") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  inviter AdminUser @relation("InvitationInvitedBy", fields: [invitedBy], references: [id], onDelete: Restrict)
+
+  @@index([email])
+  @@map("invitation")
+}
+
+model PasswordReset {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  issuedBy  String    @map("issued_by") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user   AdminUser @relation("PasswordResetUser", fields: [userId], references: [id], onDelete: Cascade)
+  issuer AdminUser @relation("PasswordResetIssuedBy", fields: [issuedBy], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@map("password_reset")
+}
+
+model MediaAsset {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  providerId     String   @unique @map("provider_id")
+  url            String
+  altText        String   @map("alt_text")
+  permissionNote String?  @map("permission_note")
+  width          Int
+  height         Int
+  bytes          Int
+  uploadedBy     String   @map("uploaded_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  uploader        AdminUser       @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+  siteContents    SiteContent[]
+  timelineEntries TimelineEntry[]
+  projectCovers   Project[]
+  personPhotos    Person[]
+  events          Event[]
+  articleCovers   Article[]
+  projectMedia    ProjectMedia[]
+  divisionMedia   DivisionMedia[]
+
+  @@map("media_asset")
+}
+
+model SiteContent {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key         String    @unique
+  value       Json      @db.JsonB
+  isStatistic Boolean   @default(false) @map("is_statistic")
+  isVerified  Boolean   @default(false) @map("is_verified")
+  asOf        DateTime? @map("as_of") @db.Date
+  mediaId     String?   @map("media_id") @db.Uuid
+
+  status        ContentStatus @default(draft)
+  publishedData Json?         @map("published_data") @db.JsonB
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  publishedBy   String?       @map("published_by") @db.Uuid
+  createdBy     String        @map("created_by") @db.Uuid
+  updatedBy     String        @map("updated_by") @db.Uuid
+  version       Int           @default(1)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  media     MediaAsset? @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  publisher AdminUser?  @relation("SiteContentPublishedBy", fields: [publishedBy], references: [id], onDelete: Restrict)
+  creator   AdminUser   @relation("SiteContentCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater   AdminUser   @relation("SiteContentUpdatedBy", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@map("site_content")
+}
+
+model Achievement {
+  id           String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title        String
+  description  String
+  year         Int?
+  evidence     String?
+  isVerified   Boolean @default(false) @map("is_verified")
+  displayOrder Int     @default(0) @map("display_order")
+
+  status        ContentStatus @default(draft)
+  publishedData Json?         @map("published_data") @db.JsonB
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  publishedBy   String?       @map("published_by") @db.Uuid
+  createdBy     String        @map("created_by") @db.Uuid
+  updatedBy     String        @map("updated_by") @db.Uuid
+  version       Int           @default(1)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  publisher AdminUser? @relation("AchievementPublishedBy", fields: [publishedBy], references: [id], onDelete: Restrict)
+  creator   AdminUser  @relation("AchievementCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater   AdminUser  @relation("AchievementUpdatedBy", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@map("achievement")
+}
+
+model TimelineEntry {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  year         Int
+  exactDate    DateTime? @map("exact_date") @db.Date
+  title        String
+  description  String
+  imageId      String?   @map("image_id") @db.Uuid
+  displayOrder Int       @default(0) @map("display_order")
+
+  status        ContentStatus @default(draft)
+  publishedData Json?         @map("published_data") @db.JsonB
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  publishedBy   String?       @map("published_by") @db.Uuid
+  createdBy     String        @map("created_by") @db.Uuid
+  updatedBy     String        @map("updated_by") @db.Uuid
+  version       Int           @default(1)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  image     MediaAsset? @relation(fields: [imageId], references: [id], onDelete: Restrict)
+  publisher AdminUser?  @relation("TimelineEntryPublishedBy", fields: [publishedBy], references: [id], onDelete: Restrict)
+  creator   AdminUser   @relation("TimelineEntryCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater   AdminUser   @relation("TimelineEntryUpdatedBy", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([displayOrder])
+  @@index([status])
+  @@map("timeline_entry")
+}
+
+model Division {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String   @unique
+  slug         String   @unique
+  description  String
+  capabilities String[] @default([])
+  technologies String[] @default([])
+  activities   String?
+  displayOrder Int      @default(0) @map("display_order")
+
+  status        ContentStatus @default(draft)
+  publishedData Json?         @map("published_data") @db.JsonB
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  publishedBy   String?       @map("published_by") @db.Uuid
+  createdBy     String        @map("created_by") @db.Uuid
+  updatedBy     String        @map("updated_by") @db.Uuid
+  version       Int           @default(1)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  projects        Project[]
+  personDivisions PersonDivision[]
+  eventDivisions  EventDivision[]
+  divisionMedia   DivisionMedia[]
+  publisher       AdminUser?       @relation("DivisionPublishedBy", fields: [publishedBy], references: [id], onDelete: Restrict)
+  creator         AdminUser        @relation("DivisionCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater         AdminUser        @relation("DivisionUpdatedBy", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([displayOrder])
+  @@index([status])
+  @@map("division")
+}
+
+model Project {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  divisionId   String?  @map("division_id") @db.Uuid
+  title        String
+  slug         String   @unique
+  summary      String
+  problem      String?
+  solution     String?
+  process      String?
+  outcomes     String?
+  technologies String[] @default([])
+  demoUrl      String?  @map("demo_url")
+  repoUrl      String?  @map("repo_url")
+  coverId      String?  @map("cover_id") @db.Uuid
+  isFeatured   Boolean  @default(false) @map("is_featured")
+  displayOrder Int      @default(0) @map("display_order")
+
+  status        ContentStatus @default(draft)
+  publishedData Json?         @map("published_data") @db.JsonB
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  publishedBy   String?       @map("published_by") @db.Uuid
+  createdBy     String        @map("created_by") @db.Uuid
+  updatedBy     String        @map("updated_by") @db.Uuid
+  version       Int           @default(1)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  division      Division?      @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  cover         MediaAsset?    @relation(fields: [coverId], references: [id], onDelete: Restrict)
+  contributions Contribution[]
+  projectMedia  ProjectMedia[]
+  publisher     AdminUser?     @relation("ProjectPublishedBy", fields: [publishedBy], references: [id], onDelete: Restrict)
+  creator       AdminUser      @relation("ProjectCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater       AdminUser      @relation("ProjectUpdatedBy", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([divisionId])
+  @@index([isFeatured])
+  @@index([status])
+  @@map("project")
+}
+
+model Person {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String
+  slug         String     @unique
+  personType   PersonType @map("person_type")
+  roleTitle    String?    @map("role_title")
+  biography    String?
+  careerInfo   String?    @map("career_info")
+  links        Json       @default(dbgenerated("'[]'::jsonb")) @db.JsonB
+  photoId      String?    @map("photo_id") @db.Uuid
+  displayOrder Int        @default(0) @map("display_order")
+
+  status        ContentStatus @default(draft)
+  publishedData Json?         @map("published_data") @db.JsonB
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  publishedBy   String?       @map("published_by") @db.Uuid
+  createdBy     String        @map("created_by") @db.Uuid
+  updatedBy     String        @map("updated_by") @db.Uuid
+  version       Int           @default(1)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  photo           MediaAsset?      @relation(fields: [photoId], references: [id], onDelete: Restrict)
+  contributions   Contribution[]
+  personDivisions PersonDivision[]
+  consentRecords  ConsentRecord[]
+  articles        Article[]
+  publisher       AdminUser?       @relation("PersonPublishedBy", fields: [publishedBy], references: [id], onDelete: Restrict)
+  creator         AdminUser        @relation("PersonCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater         AdminUser        @relation("PersonUpdatedBy", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@map("person")
+}
+
+model Contribution {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  personId    String?  @map("person_id") @db.Uuid
+  displayName String?  @map("display_name")
+  role        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  person  Person? @relation(fields: [personId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, personId])
+  @@index([personId])
+  @@map("contribution")
+}
+
+model PersonDivision {
+  personId   String @map("person_id") @db.Uuid
+  divisionId String @map("division_id") @db.Uuid
+
+  person   Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  division Division @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+
+  @@id([personId, divisionId])
+  @@index([divisionId])
+  @@map("person_division")
+}
+
+model ConsentRecord {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  personId       String    @map("person_id") @db.Uuid
+  permittedItems String[]  @map("permitted_items")
+  grantedOn      DateTime  @map("granted_on") @db.Date
+  withdrawnAt    DateTime? @map("withdrawn_at") @db.Timestamptz(6)
+  evidenceNote   String    @map("evidence_note")
+  recordedBy     String    @map("recorded_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  person   Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
+  recorder AdminUser @relation(fields: [recordedBy], references: [id], onDelete: Restrict)
+
+  @@index([personId])
+  @@map("consent_record")
+}
+
+model Event {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title        String
+  slug         String      @unique
+  description  String
+  startsAt     DateTime    @map("starts_at") @db.Timestamptz(6)
+  endsAt       DateTime    @map("ends_at") @db.Timestamptz(6)
+  location     String
+  eventStatus  EventStatus @default(scheduled) @map("event_status")
+  externalUrl  String?     @map("external_url")
+  imageId      String?     @map("image_id") @db.Uuid
+  isFeatured   Boolean     @default(false) @map("is_featured")
+  displayOrder Int         @default(0) @map("display_order")
+
+  status        ContentStatus @default(draft)
+  publishedData Json?         @map("published_data") @db.JsonB
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  publishedBy   String?       @map("published_by") @db.Uuid
+  createdBy     String        @map("created_by") @db.Uuid
+  updatedBy     String        @map("updated_by") @db.Uuid
+  version       Int           @default(1)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  image          MediaAsset?     @relation(fields: [imageId], references: [id], onDelete: Restrict)
+  eventDivisions EventDivision[]
+  publisher      AdminUser?      @relation("EventPublishedBy", fields: [publishedBy], references: [id], onDelete: Restrict)
+  creator        AdminUser       @relation("EventCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater        AdminUser       @relation("EventUpdatedBy", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([startsAt])
+  @@index([status])
+  @@map("event")
+}
+
+model EventDivision {
+  eventId    String @map("event_id") @db.Uuid
+  divisionId String @map("division_id") @db.Uuid
+
+  event    Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  division Division @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, divisionId])
+  @@index([divisionId])
+  @@map("event_division")
+}
+
+model Article {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title           String
+  slug            String          @unique
+  summary         String
+  content         String
+  category        ArticleCategory
+  authorName      String          @map("author_name")
+  authorPersonId  String?         @map("author_person_id") @db.Uuid
+  coverId         String?         @map("cover_id") @db.Uuid
+  publicationDate DateTime?       @map("publication_date") @db.Date
+
+  status        ContentStatus @default(draft)
+  publishedData Json?         @map("published_data") @db.JsonB
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  publishedBy   String?       @map("published_by") @db.Uuid
+  createdBy     String        @map("created_by") @db.Uuid
+  updatedBy     String        @map("updated_by") @db.Uuid
+  version       Int           @default(1)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  authorPerson Person?     @relation(fields: [authorPersonId], references: [id], onDelete: Restrict)
+  cover        MediaAsset? @relation(fields: [coverId], references: [id], onDelete: Restrict)
+  publisher    AdminUser?  @relation("ArticlePublishedBy", fields: [publishedBy], references: [id], onDelete: Restrict)
+  creator      AdminUser   @relation("ArticleCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater      AdminUser   @relation("ArticleUpdatedBy", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([publicationDate])
+  @@index([category])
+  @@index([status])
+  @@map("article")
+}
+
+model ProjectMedia {
+  projectId    String @map("project_id") @db.Uuid
+  mediaId      String @map("media_id") @db.Uuid
+  displayOrder Int    @default(0) @map("display_order")
+
+  project Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  media   MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, mediaId])
+  @@index([mediaId])
+  @@map("project_media")
+}
+
+model DivisionMedia {
+  divisionId   String @map("division_id") @db.Uuid
+  mediaId      String @map("media_id") @db.Uuid
+  displayOrder Int    @default(0) @map("display_order")
+
+  division Division   @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+  media    MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@id([divisionId, mediaId])
+  @@index([mediaId])
+  @@map("division_media")
+}
+
+model PartnershipInquiry {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyName    String              @map("company_name")
+  contactPerson  String              @map("contact_person")
+  email          String
+  interest       PartnershipInterest
+  message        String
+  status         InquiryStatus       @default(new)
+  idempotencyKey String              @unique @map("idempotency_key") @db.Uuid
+  reference      String              @unique
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  notes InquiryNote[]
+
+  @@index([status, createdAt])
+  @@map("partnership_inquiry")
+}
+
+model InquiryNote {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  inquiryId String   @map("inquiry_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  inquiry PartnershipInquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  author  AdminUser          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([inquiryId])
+  @@map("inquiry_note")
+}
+
+model GeneralInquiry {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String
+  email          String
+  subject        String
+  message        String
+  status         InquiryStatus @default(new)
+  idempotencyKey String        @unique @map("idempotency_key") @db.Uuid
+  reference      String        @unique
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("general_inquiry")
+}
+
+model BackupSync {
+  id                 String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicationVersion BigInt     @map("publication_version")
+  status             SyncStatus @default(pending)
+  attempts           Int        @default(0)
+  errorMessage       String?    @map("error_message")
+  requestedBy        String     @map("requested_by") @db.Uuid
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  finishedAt         DateTime?  @map("finished_at") @db.Timestamptz(6)
+
+  requester AdminUser @relation(fields: [requestedBy], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@map("backup_sync")
+}
+
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor AdminUser? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_log")
+}

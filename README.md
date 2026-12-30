@@ -42,3 +42,9 @@ Prisma client generator. No migrations are included.
 Deployment, database provisioning, backups, and recovery procedures are not
 configured by this structure-only scaffold. Configure them from approved
 environment settings and the project SRS before deployment.
+
+## Known issues
+
+- `npm audit` reports 4 high-severity findings from `deepmerge-ts` and `effect`,
+  pulled in by Prisma 6.19.3. Not force-upgraded because Prisma 8 is a breaking
+  change. Recheck before release.
