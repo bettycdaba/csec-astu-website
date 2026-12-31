@@ -4,6 +4,14 @@ export type ContentStatus = 'draft' | 'published' | 'hidden';
 
 export type EventStatus = 'scheduled' | 'postponed' | 'cancelled' | 'completed';
 
+export type AdminEventView = EventView & {
+  status: ContentStatus;
+  is_featured: boolean;
+  display_order: number;
+  published_at: string | null;
+  version: number;
+};
+
 export type PartnershipInterest =
   | 'sponsorship'
   | 'workshop'
@@ -195,6 +203,8 @@ export type EventView = {
   event_status: EventStatus;
   external_url: string | null;
   image: MediaAsset | null;
+  is_featured?: boolean;
+  display_order?: number;
 };
 
 export type EventGroups = {

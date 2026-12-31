@@ -4,7 +4,10 @@ import type {
   UpdateAdminUserInput,
 } from '../types/auth';
 
-const configuredBase = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
+const configuredBase =
+  typeof import.meta.env === 'object'
+    ? (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
+    : '';
 const API_PREFIX = configuredBase ? `${configuredBase}/api/v1` : '/api/v1';
 
 // Held in memory only — always obtained from API JSON responses, never from document.cookie.
@@ -76,7 +79,11 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
 
 async function requestJson<T>(
   path: string,
-  options: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; includeCsrf?: boolean } = {},
+  options: {
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    body?: unknown;
+    includeCsrf?: boolean;
+  } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (options.body !== undefined) {
@@ -86,14 +93,18 @@ async function requestJson<T>(
     headers['X-CSRF-Token'] = csrfToken;
   }
 
+  return authenticatedRequest<T>(path, {
+    method: options.method ?? 'GET',
+    credentials: 'include',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+}
+
+async function authenticatedRequest<T>(path: string, options: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_PREFIX}${path}`, {
-      method: options.method ?? 'GET',
-      credentials: 'include',
-      headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    });
+    response = await fetch(`${API_PREFIX}${path}`, options);
   } catch {
     throw new ApiError(
       0,
@@ -110,6 +121,33 @@ async function requestJson<T>(
   }
 
   return (await response.json()) as T;
+}
+
+export function requestAuthenticatedJson<T>(
+  path: string,
+  options: {
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    body?: unknown;
+    includeCsrf?: boolean;
+  } = {},
+): Promise<T> {
+  return requestJson<T>(path, options);
+}
+
+export function requestAuthenticatedBinary<T>(
+  path: string,
+  body: BodyInit,
+  headers: Record<string, string>,
+): Promise<T> {
+  if (!csrfToken) {
+    throw new ApiError(403, 'CSRF_TOKEN_MISSING', 'Your session has expired. Please sign in again.');
+  }
+  return authenticatedRequest<T>(path, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { ...headers, 'X-CSRF-Token': csrfToken },
+    body,
+  });
 }
 
 export async function getCurrentSession(): Promise<AuthSessionResponse | null> {

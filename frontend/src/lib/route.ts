@@ -12,6 +12,12 @@ export type Route =
   | { page: 'partner' }
   | { page: 'contact' }
   | { page: 'admin'; section: 'dashboard' | 'login' | 'accounts' }
+  | {
+      page: 'admin';
+      section: 'events';
+      eventMode: 'list' | 'new' | 'edit' | 'preview';
+      eventId?: string;
+    }
   | { page: 'not-found' };
 
 const NAVIGATION_EVENT = 'csec:navigation';
@@ -44,6 +50,20 @@ export function parseRoute(pathname: string): Route {
     if (parts[0] === 'admin' && parts[1] === 'login') return { page: 'admin', section: 'login' };
     if (parts[0] === 'admin' && parts[1] === 'accounts') {
       return { page: 'admin', section: 'accounts' };
+    }
+    if (parts[0] === 'admin' && parts[1] === 'events') {
+      return { page: 'admin', section: 'events', eventMode: 'list' };
+    }
+  }
+  if (parts[0] === 'admin' && parts[1] === 'events') {
+    if (parts.length === 3 && parts[2] === 'new') {
+      return { page: 'admin', section: 'events', eventMode: 'new' };
+    }
+    if (parts.length === 3 && parts[2]) {
+      return { page: 'admin', section: 'events', eventMode: 'edit', eventId: parts[2] };
+    }
+    if (parts.length === 4 && parts[2] && parts[3] === 'preview') {
+      return { page: 'admin', section: 'events', eventMode: 'preview', eventId: parts[2] };
     }
   }
   return { page: 'not-found' };

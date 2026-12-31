@@ -208,6 +208,13 @@ function socialLinks(value: JsonValue | undefined): { label: string; url: string
 
 export async function getHome(): Promise<HomeView> {
   const grouped = await getPublicEvents();
+  const featuredEvents = grouped.upcoming
+    .filter((event) => event.is_featured)
+    .sort(
+      (a, b) =>
+        (a.display_order ?? 0) - (b.display_order ?? 0) ||
+        new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime(),
+    );
   return {
     heading: textContent('home.hero', 'heading'),
     introduction: textContent('home.hero', 'introduction'),
@@ -216,7 +223,7 @@ export async function getHome(): Promise<HomeView> {
     achievements: achievementViews(),
     projects: publishedProjects().slice(0, 3),
     divisions: publishedDivisions().map(divisionSummary),
-    events: grouped.upcoming.slice(0, 3),
+    events: (featuredEvents.length > 0 ? featuredEvents : grouped.upcoming).slice(0, 3),
     partnership: textContent('home.partnership', 'summary'),
   };
 }

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link } from './components/Link';
+import { EventDetailContent } from './components/EventDetailContent';
 import { sections, isCurrentSection } from './data/navigation';
 import { getAbout, getContact, getDivision, getDivisions, getEvent, getEvents, getHome, getPartner, getProject, getProjects } from './services/contentService';
 import type { AboutView, ContactView, DivisionSummary, DivisionView, EventGroups, EventView, HomeView, PartnerView, ProjectView } from './types/content';
@@ -120,7 +121,7 @@ function EventDetailPage({ slug }: { slug: string }) {
   if (state.status === 'error') return <ErrorState />;
   const event = state.data;
   if (!event) return <NotFoundPage />;
-  return <article className="mx-auto max-w-3xl"><Link href="/events" className="mb-6 inline-flex font-semibold text-action hover:underline">Back to all events</Link>{event.image && <img src={event.image.url} alt={event.image.alt_text} width={event.image.width} height={event.image.height} className="mb-8 aspect-[3/2] w-full rounded-2xl object-cover" />}<p className="text-sm font-semibold text-action">{eventStatusLabel(event.event_status)}</p><h1 className="mt-2 font-display text-3xl font-semibold text-navy sm:text-4xl">{event.title}</h1><p className="mt-4 text-slate-600">{formatEventSchedule(event.starts_at, event.ends_at)}</p><p className="mt-1 text-slate-600">{event.location}</p><p className="mt-6 whitespace-pre-line leading-7 text-slate-700">{event.description}</p>{event.external_url && <a href={event.external_url} target="_blank" rel="noreferrer" className="mt-7 inline-flex rounded-lg bg-action px-5 py-3 font-semibold text-white hover:bg-blue-700">Event information <span className="sr-only"> (opens in a new tab)</span></a>}</article>;
+  return <EventDetailContent event={event} />;
 }
 
 function PlaceholderBadge() {
@@ -262,7 +263,11 @@ function App() {
   if (route.page === 'admin') {
     return (
       <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-sm text-slate-700">Loading administration...</div>}>
-        <AdminApp section={route.section} />
+        <AdminApp
+          section={route.section}
+          eventMode={route.section === 'events' ? route.eventMode : undefined}
+          eventId={route.section === 'events' ? route.eventId : undefined}
+        />
       </Suspense>
     );
   }

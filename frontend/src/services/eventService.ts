@@ -1,4 +1,43 @@
-import type { EventGroups, EventView } from '../types/content';
+import type {
+  AdminEventView,
+  EventGroups,
+  EventStatus,
+  EventView,
+} from '../types/content';
+import {
+  requestAuthenticatedBinary,
+  requestAuthenticatedJson,
+} from './authService';
+
+export type AdminEventInput = {
+  title: string;
+  slug: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  location: string;
+  eventStatus: EventStatus;
+  externalUrl: string | null;
+  imageId: string | null;
+  isFeatured: boolean;
+  displayOrder: number;
+};
+
+type AdminEventResponse = PublicEventResponse & {
+  status: AdminEventView['status'];
+  publishedAt: string | null;
+  version: number;
+};
+
+type AdminEventUpdate = AdminEventInput & { version: number };
+
+export type UploadedEventImage = {
+  id: string;
+  url: string;
+  altText: string;
+  width: number;
+  height: number;
+};
 
 type PublicEventResponse = {
   id: string;
@@ -48,6 +87,19 @@ function toEventView(event: PublicEventResponse): EventView {
           height: event.image.height,
         }
       : null,
+    is_featured: event.isFeatured,
+    display_order: event.displayOrder,
+  };
+}
+
+function toAdminEventView(event: AdminEventResponse): AdminEventView {
+  return {
+    ...toEventView(event),
+    status: event.status,
+    is_featured: event.isFeatured,
+    display_order: event.displayOrder,
+    published_at: event.publishedAt,
+    version: event.version,
   };
 }
 
@@ -109,4 +161,75 @@ export async function getPublicEvent(slug: string): Promise<EventView | null> {
 
   const data = (await response.json()) as { event: PublicEventResponse };
   return toEventView(data.event);
+}
+
+export async function listAdminEvents(): Promise<AdminEventView[]> {
+  const data = await requestAuthenticatedJson<{ events: AdminEventResponse[] }>(
+    '/events/admin/list',
+  );
+  return data.events.map(toAdminEventView);
+}
+
+export async function getAdminEvent(id: string): Promise<AdminEventView> {
+  const data = await requestAuthenticatedJson<{ event: AdminEventResponse }>(
+    `/events/admin/${encodeURIComponent(id)}`,
+  );
+  return toAdminEventView(data.event);
+}
+
+export async function createAdminEvent(input: AdminEventInput): Promise<AdminEventView> {
+  const data = await requestAuthenticatedJson<{ event: AdminEventResponse }>('/events/admin', {
+    method: 'POST',
+    body: input,
+    includeCsrf: true,
+  });
+  return toAdminEventView(data.event);
+}
+
+export async function updateAdminEvent(
+  id: string,
+  input: AdminEventInput,
+  version: number,
+): Promise<AdminEventView> {
+  const body: AdminEventUpdate = { ...input, version };
+  const data = await requestAuthenticatedJson<{ event: AdminEventResponse }>(
+    `/events/admin/${encodeURIComponent(id)}`,
+    { method: 'PATCH', body, includeCsrf: true },
+  );
+  return toAdminEventView(data.event);
+}
+
+export async function publishAdminEvent(id: string): Promise<AdminEventView> {
+  const data = await requestAuthenticatedJson<{ event: AdminEventResponse }>(
+    `/events/admin/${encodeURIComponent(id)}/publish`,
+    { method: 'POST', includeCsrf: true },
+  );
+  return toAdminEventView(data.event);
+}
+
+export async function hideAdminEvent(id: string): Promise<AdminEventView> {
+  const data = await requestAuthenticatedJson<{ event: AdminEventResponse }>(
+    `/events/admin/${encodeURIComponent(id)}/hide`,
+    { method: 'POST', includeCsrf: true },
+  );
+  return toAdminEventView(data.event);
+}
+
+export async function deleteAdminEvent(id: string): Promise<void> {
+  await requestAuthenticatedJson<{ deleted: boolean }>(
+    `/events/admin/${encodeURIComponent(id)}`,
+    { method: 'DELETE', includeCsrf: true },
+  );
+}
+
+export async function uploadEventImage(file: File, altText: string): Promise<UploadedEventImage> {
+  const data = await requestAuthenticatedBinary<{ media: UploadedEventImage }>(
+    '/media/images',
+    file,
+    {
+      'Content-Type': file.type,
+      'X-Image-Alt-Text': encodeURIComponent(altText),
+    },
+  );
+  return data.media;
 }
