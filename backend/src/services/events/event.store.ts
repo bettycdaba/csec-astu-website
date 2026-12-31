@@ -120,10 +120,43 @@ function mapRecord(row: {
   return {
     ...row,
     publishedData:
-      row.publishedData && typeof row.publishedData === 'object'
+      row.publishedData &&
+      typeof row.publishedData === 'object' &&
+      !Array.isArray(row.publishedData)
         ? (row.publishedData as Record<string, unknown>)
         : null,
   };
+}
+
+async function preservePublishedImages(
+  prisma: PrismaClient,
+  events: EventRecord[],
+): Promise<EventRecord[]> {
+  const imageIds = Array.from(
+    new Set(
+      events.flatMap((event) => {
+        const imageId = event.publishedData?.imageId;
+        return typeof imageId === 'string' ? [imageId] : [];
+      }),
+    ),
+  );
+  const images = imageIds.length
+    ? await prisma.mediaAsset.findMany({
+        where: { id: { in: imageIds } },
+        select: eventInclude.image.select,
+      })
+    : [];
+  const imagesById = new Map(images.map((image) => [image.id, image]));
+
+  return events.map((event) => {
+    const snapshotImageId = event.publishedData?.imageId;
+    const imageId = typeof snapshotImageId === 'string' ? snapshotImageId : null;
+    return {
+      ...event,
+      imageId,
+      image: imageId ? imagesById.get(imageId) ?? null : null,
+    };
+  });
 }
 
 export function createPrismaEventStore(prisma: PrismaClient): EventStore {
@@ -134,7 +167,7 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
         include: eventInclude,
         orderBy: [{ startsAt: 'asc' }, { displayOrder: 'asc' }],
       });
-      return rows.map(mapRecord);
+      return preservePublishedImages(prisma, rows.map(mapRecord));
     },
 
     async getPublicBySlug(slug) {
@@ -142,7 +175,11 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
         where: { slug, status: 'published' },
         include: eventInclude,
       });
-      return row ? mapRecord(row) : null;
+      if (!row) {
+        return null;
+      }
+      const [event] = await preservePublishedImages(prisma, [mapRecord(row)]);
+      return event ?? null;
     },
 
     async listAdmin() {

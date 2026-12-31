@@ -2,7 +2,6 @@ import {
   achievements,
   divisionMedia,
   divisions,
-  events,
   mediaAssets,
   projectMedia,
   projects,
@@ -17,7 +16,6 @@ import type {
   DivisionSummary,
   DivisionView,
   EventGroups,
-  EventRecord,
   EventView,
   HomeView,
   JsonValue,
@@ -31,10 +29,9 @@ import type {
   StatisticView,
   TimelineView,
 } from '../types/content';
+import { getPublicEvent, getPublicEvents } from './eventService';
 
 /** The only data access layer. Replace these reads with the public API later. */
-
-const RECENT_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 
 const partnerOffers: { interest: PartnershipInterest; key: string }[] = [
   { interest: 'sponsorship', key: 'partner.sponsorship' },
@@ -118,39 +115,6 @@ function publishedProjects(): ProjectView[] {
       return a.display_order - b.display_order || a.title.localeCompare(b.title);
     })
     .map(toProjectView);
-}
-
-function toEventView(event: EventRecord): EventView {
-  return {
-    id: event.id,
-    title: event.title,
-    slug: event.slug,
-    description: event.description,
-    starts_at: event.starts_at,
-    ends_at: event.ends_at,
-    location: event.location,
-    event_status: event.event_status,
-    external_url: event.external_url,
-    image: mediaById(event.image_id),
-  };
-}
-
-/** Upcoming has not ended. Recent ended within 90 days. Archive is older. */
-function groupEvents(records: EventRecord[], now: number): EventGroups {
-  const published = records
-    .filter((item) => item.status === 'published')
-    .map(toEventView);
-  const upcoming = published
-    .filter((item) => new Date(item.ends_at).getTime() > now)
-    .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
-  const past = published
-    .filter((item) => new Date(item.ends_at).getTime() <= now)
-    .sort((a, b) => new Date(b.ends_at).getTime() - new Date(a.ends_at).getTime());
-  return {
-    upcoming,
-    recent: past.filter((item) => now - new Date(item.ends_at).getTime() <= RECENT_WINDOW_MS),
-    archive: past.filter((item) => now - new Date(item.ends_at).getTime() > RECENT_WINDOW_MS),
-  };
 }
 
 function statistics(): StatisticView[] {
@@ -243,7 +207,7 @@ function socialLinks(value: JsonValue | undefined): { label: string; url: string
 }
 
 export async function getHome(): Promise<HomeView> {
-  const grouped = groupEvents(events, Date.now());
+  const grouped = await getPublicEvents();
   return {
     heading: textContent('home.hero', 'heading'),
     introduction: textContent('home.hero', 'introduction'),
@@ -300,12 +264,11 @@ export async function getProject(slug: string): Promise<ProjectView | null> {
 }
 
 export async function getEvents(): Promise<EventGroups> {
-  return groupEvents(events, Date.now());
+  return getPublicEvents();
 }
 
 export async function getEvent(slug: string): Promise<EventView | null> {
-  const event = events.find((item) => item.slug === slug && item.status === 'published');
-  return event ? toEventView(event) : null;
+  return getPublicEvent(slug);
 }
 
 export async function getPartner(): Promise<PartnerView> {

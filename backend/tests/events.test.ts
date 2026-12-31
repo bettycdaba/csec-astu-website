@@ -13,6 +13,8 @@ import type {
   EventStore,
   EventUpdateResult,
 } from '../src/services/events/event.store.js';
+import { groupPublicEvents } from '../../frontend/src/services/eventService.js';
+import type { EventView } from '../../frontend/src/types/content.js';
 
 const validEvent = {
   title: 'CSEC Workshop',
@@ -280,7 +282,62 @@ function eventRecord(overrides: Partial<EventRecord> = {}): EventRecord {
   };
 }
 
+function eventView(slug: string, startsAt: string, endsAt: string): EventView {
+  return {
+    id: slug,
+    title: `Placeholder ${slug}`,
+    slug,
+    description: 'A clearly labelled placeholder event description.',
+    starts_at: startsAt,
+    ends_at: endsAt,
+    location: 'Placeholder location',
+    event_status: 'scheduled',
+    external_url: null,
+    image: null,
+  };
+}
+
 describe('Phase 3 event persistence service', () => {
+  it('returns only published events and excludes admin fields from public views', async () => {
+    const store = new InMemoryEventStore();
+    store.seed(eventRecord({ slug: 'published-event', status: 'published' }));
+    store.seed(eventRecord({ id: '1d5ef7e5-51df-4f78-ae60-bfd76b0e6baf', slug: 'draft-event' }));
+    store.seed(
+      eventRecord({
+        id: '2d5ef7e5-51df-4f78-ae60-bfd76b0e6baf',
+        slug: 'hidden-event',
+        status: 'hidden',
+      }),
+    );
+    const service = new EventService(store);
+
+    const events = await service.listPublic();
+    assert.deepEqual(events.map((event) => event.slug), ['published-event']);
+    assert.equal('status' in (events[0] ?? {}), false);
+    assert.equal('version' in (events[0] ?? {}), false);
+    assert.equal('createdBy' in (events[0] ?? {}), false);
+    assert.equal(await service.getPublicBySlug('draft-event'), null);
+    assert.equal(await service.getPublicBySlug('hidden-event'), null);
+  });
+
+  it('groups and sorts upcoming, recent, and archived events at the date boundaries', () => {
+    const now = Date.parse('2027-01-10T12:00:00.000Z');
+    const groups = groupPublicEvents(
+      [
+        eventView('later', '2027-01-12T12:00:00.000Z', '2027-01-12T13:00:00.000Z'),
+        eventView('sooner', '2027-01-11T12:00:00.000Z', '2027-01-11T13:00:00.000Z'),
+        eventView('at-cutoff', '2026-10-12T12:00:00.000Z', '2026-10-12T12:00:00.000Z'),
+        eventView('recent', '2027-01-09T10:00:00.000Z', '2027-01-09T11:00:00.000Z'),
+        eventView('archive', '2026-10-12T11:59:59.999Z', '2026-10-12T11:59:59.999Z'),
+      ],
+      now,
+    );
+
+    assert.deepEqual(groups.upcoming.map((event) => event.slug), ['sooner', 'later']);
+    assert.deepEqual(groups.recent.map((event) => event.slug), ['recent', 'at-cutoff']);
+    assert.deepEqual(groups.archive.map((event) => event.slug), ['archive']);
+  });
+
   it('keeps a published event public while saving an unpublished draft edit', async () => {
     const store = new InMemoryEventStore();
     const published = eventRecord({ status: 'published' });
