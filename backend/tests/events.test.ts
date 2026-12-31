@@ -345,7 +345,7 @@ describe('Phase 3 event persistence service', () => {
     const service = new EventService(store, () => new Date('2027-01-02T00:00:00.000Z'));
 
     await service.publish(published.id, published.createdBy);
-    await service.update(
+    const editedEvent = await service.update(
       published.id,
       {
         version: 2,
@@ -355,6 +355,7 @@ describe('Phase 3 event persistence service', () => {
     );
 
     const publicEvent = await service.getPublicBySlug(published.slug);
+    assert.equal(editedEvent.title, 'Unpublished edit');
     assert.equal(publicEvent?.title, 'Placeholder event');
   });
 

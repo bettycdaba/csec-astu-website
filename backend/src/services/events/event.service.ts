@@ -58,7 +58,18 @@ function publicView(event: EventRecord): PublicEventView {
 
 function adminView(event: EventRecord): AdminEventView {
   return {
-    ...publicView(event),
+    id: event.id,
+    title: event.title,
+    slug: event.slug,
+    description: event.description,
+    startsAt: event.startsAt.toISOString(),
+    endsAt: event.endsAt.toISOString(),
+    location: event.location,
+    eventStatus: event.eventStatus,
+    externalUrl: event.externalUrl,
+    image: mediaView(event),
+    isFeatured: event.isFeatured,
+    displayOrder: event.displayOrder,
     status: event.status,
     publishedAt: event.publishedAt?.toISOString() ?? null,
     publishedBy: event.publishedBy,
