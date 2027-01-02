@@ -211,3 +211,137 @@ export function validateStatisticPublication(record: { isVerified: boolean; asOf
       'Check verification and the as-of date before publishing.', { fieldErrors });
   }
 }
+
+const contactText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine(
+      (value) => !/^\[placeholder\]/i.test(value),
+      'Replace placeholder text with approved information.',
+    );
+
+const officialEmail = z.string().trim()
+  .max(254)
+  .pipe(z.email('Enter a valid email address.'))
+  .refine(
+    (email) => !/@(?:.+\.)?example\.(com|org|net)$/i.test(email),
+    'Use the official email address.',
+  );
+
+function publicProfile(value: string) {
+  if (!/^https?:\/\//i.test(value) || /[\s\\]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.replace(/\.$/, '');
+    // Social profiles must use a public DNS name, never a literal IP or local host.
+    return (
+      !url.username &&
+      !url.password &&
+      !value.split('/')[2].includes('@') &&
+      /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]+$/i.test(
+        host,
+      ) &&
+      !/(^|\.)(localhost|local|internal|lan|home|arpa|invalid|test|example|example\.com|example\.org|example\.net)$/i.test(
+        host,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+const profileUrl = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine(
+    publicProfile,
+    'Enter a public HTTP or HTTPS profile URL without credentials.',
+  );
+const locationText = contactText(300).refine(
+  (value) => value.length >= 2,
+  'Enter the official location.',
+);
+const linkLabel = contactText(60).refine(Boolean, 'Enter the platform name.');
+const contactLink = z.strictObject({
+  id: z.uuid(),
+  label: z.union([z.literal(''), linkLabel]),
+  url: z.union([z.literal(''), profileUrl]),
+  displayOrder: z.number().int().min(0).max(19),
+  isVisible: z.boolean(),
+});
+
+export const contactIdSchema = z.uuid();
+export const contactDraftSchema = z
+  .strictObject({
+    email: officialEmail.nullable(),
+    location: locationText.nullable(),
+    socialLinks: z.array(contactLink).max(20),
+    evidenceNote: z.string().trim().max(1000).nullable(),
+    isVerified: z.boolean(),
+  })
+  .superRefine(({ socialLinks }, ctx) => {
+    const ids = new Set<string>();
+    const positions = new Set<number>();
+    for (const link of socialLinks) {
+      if (
+        ids.has(link.id) ||
+        positions.has(link.displayOrder) ||
+        link.displayOrder >= socialLinks.length
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['socialLinks'],
+          message:
+            'Use unique links and consecutive positions starting at zero.',
+        });
+        break;
+      }
+      ids.add(link.id);
+      positions.add(link.displayOrder);
+    }
+  });
+
+export const contactUpdateSchema = contactDraftSchema.safeExtend({
+  version: z.number().int().positive().max(2147483647),
+});
+export type ContactDraft = z.infer<typeof contactDraftSchema>;
+
+export const publicContactSchema = z.strictObject({
+  email: officialEmail,
+  location: locationText,
+  socialLinks: z
+    .array(z.strictObject({ label: linkLabel, url: profileUrl }))
+    .max(20),
+});
+
+export function validateContactPublication(draft: ContactDraft) {
+  const fields: Record<string, string[]> = {};
+  if (!draft.email)
+    fields.email = ['Enter the official email before publishing.'];
+  if (!draft.location)
+    fields.location = ['Enter the official location before publishing.'];
+  if (!draft.isVerified)
+    fields.isVerified = ['Verify the contact details before publishing.'];
+  draft.socialLinks.forEach((link, i) => {
+    if (!link.isVisible) return;
+    if (!link.label)
+      fields['socialLinks.' + i + '.label'] = [
+        'Enter a platform name or hide this link.',
+      ];
+    if (!link.url)
+      fields['socialLinks.' + i + '.url'] = [
+        'Enter a public URL or hide this link.',
+      ];
+  });
+  if (Object.keys(fields).length) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Check the highlighted contact fields.',
+      { fieldErrors: fields },
+    );
+  }
+}

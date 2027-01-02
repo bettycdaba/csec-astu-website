@@ -1,3 +1,6 @@
+import { PartnershipContent } from './components/PartnershipContent';
+import { ContactContent, ContactFooter } from './components/ContactContent';
+import type { ContentState } from './lib/useContent';
 import { lazy, Suspense, useState } from 'react';
 import { Link } from './components/Link';
 import { EventDetailContent } from './components/EventDetailContent';
@@ -50,10 +53,12 @@ function Header({ pathname }: { pathname: string }) {
   );
 }
 
-function Footer() {
+type ContactState = ContentState<ContactView | null>;
+
+function Footer({ state }: { state: ContactState }) {
   return (
     <footer className="mt-16 bg-navy text-white">
-      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-2 lg:px-8">
+      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-2 lg:grid-cols-3 lg:px-8">
         <div>
           <p className="font-display text-xl font-semibold">CSEC ASTU</p>
           <p className="mt-2 max-w-md text-sm text-slate-200">Computer Science and Engineering Club at Adama Science and Technology University.</p>
@@ -65,13 +70,29 @@ function Footer() {
           </ul>
           <p className="mt-5 text-sm">Computer Science and Engineering Club, ASTU.</p>
         </div>
+        {state.status === 'ready' && state.data && <ContactFooter contact={state.data} />}
+        {state.status === 'error' && <p>Contact information is temporarily unavailable.</p>}
       </div>
     </footer>
   );
 }
 
-function PageShell({ pathname, children }: { pathname: string; children: React.ReactNode }) {
-  return <><a href="#main-content" className="skip-link">Skip to content</a><Header pathname={pathname} /><main id="main-content" className="mx-auto min-h-[55vh] max-w-7xl px-4 py-10 sm:px-6 lg:px-8">{children}</main><Footer /></>;
+function PageShell({ pathname, children, showContact }: {
+  pathname: string;
+  children: React.ReactNode;
+  showContact: boolean;
+}) {
+  const contact = useContent(getContact, pathname);
+  return (
+    <>
+      <a href="#main-content" className="skip-link">Skip to content</a>
+      <Header pathname={pathname} />
+      <main id="main-content" className="mx-auto min-h-[55vh] max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+        {showContact ? <ContactPage state={contact} /> : children}
+      </main>
+      <Footer state={contact} />
+    </>
+  );
 }
 
 function PageHeading({ eyebrow, title, description }: { eyebrow?: string; title: string; description?: string | null }) {
@@ -229,17 +250,21 @@ function PartnerPage() {
   usePageTitle('Partner With Us | CSEC ASTU');
   if (state.status === 'loading') return <><PageHeading title="Partner With Us" /><LoadingState /></>;
   if (state.status === 'error') return <><PageHeading title="Partner With Us" /><ErrorState /></>;
-  return <><PageHeading eyebrow="Work with us" title="Partner With Us" description={state.data.introduction ?? 'Explore ways to connect with CSEC ASTU.'} />{state.data.offers.length > 0 && <section aria-label="Partnership opportunities" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{state.data.offers.map((offer) => <article key={offer.interest} className="rounded-2xl border border-line bg-white p-5"><h2 className="font-display text-lg font-semibold text-navy">{offer.title}</h2>{isPlaceholderText(offer.description) && <div className="mt-2"><PlaceholderBadge /></div>}<p className="mt-3 leading-7 text-slate-600">{offer.description}</p></article>)}</section>}<section id="inquiry-form" className="mt-12 rounded-2xl border border-line bg-white p-6 sm:p-8"><p className="text-sm font-semibold uppercase tracking-wider text-action">Partnership inquiry</p><h2 className="mt-1 font-display text-2xl font-semibold text-navy">Start a conversation</h2><p className="mt-2 text-slate-600">Form preview only. Inquiry submission is not connected yet.</p><form className="mt-6 grid gap-4 sm:grid-cols-2" onSubmit={(event) => event.preventDefault()}><label className="grid gap-2 text-sm font-semibold text-slate-700">Company name<input name="company" autoComplete="organization" className="rounded-lg border border-slate-300 px-3 py-2.5 font-normal" /></label><label className="grid gap-2 text-sm font-semibold text-slate-700">Contact person<input name="contact" autoComplete="name" className="rounded-lg border border-slate-300 px-3 py-2.5 font-normal" /></label><label className="grid gap-2 text-sm font-semibold text-slate-700">Work email<input name="email" type="email" autoComplete="email" className="rounded-lg border border-slate-300 px-3 py-2.5 font-normal" /></label><label className="grid gap-2 text-sm font-semibold text-slate-700">Collaboration interest<select name="interest" defaultValue="" className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal"><option value="" disabled>Select an interest</option>{state.data.offers.map((offer) => <option key={offer.interest} value={offer.interest}>{offer.title}</option>)}</select></label><label className="grid gap-2 text-sm font-semibold text-slate-700 sm:col-span-2">Message<textarea name="message" rows={5} className="resize-y rounded-lg border border-slate-300 px-3 py-2.5 font-normal" /></label><div className="sm:col-span-2"><button type="submit" disabled className="cursor-not-allowed rounded-lg bg-slate-300 px-5 py-3 font-semibold text-slate-600">Send inquiry</button></div></form></section></>;
+  return <PartnershipContent data={state.data} />;
 }
 
-function ContactPage() {
-  const state = useContent<ContactView>(getContact, 'contact');
+function ContactPage({ state }: { state: ContactState }) {
   usePageTitle('Contact | CSEC ASTU');
-  if (state.status === 'loading') return <><PageHeading title="Contact" /><LoadingState /></>;
-  if (state.status === 'error') return <><PageHeading title="Contact" /><ErrorState /></>;
-  const contact = state.data;
-  const hasDetails = contact.email || contact.location || contact.social_links.length;
-  return <><PageHeading eyebrow="Get in touch" title="Contact CSEC ASTU" description="Contact details for general questions. Company collaboration inquiries have a separate page." />{hasDetails ? <section className="grid gap-4 md:grid-cols-2">{contact.email && <article className="rounded-2xl border border-line bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold text-navy">Email</h2>{isPlaceholderText(contact.email) || contact.email.includes('example.com') ? <PlaceholderBadge /> : null}</div><p className="mt-3 break-all"><a className="font-semibold text-action underline" href={`mailto:${contact.email}`}>{contact.email}</a></p></article>}{contact.location && <article className="rounded-2xl border border-line bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold text-navy">Location</h2>{isPlaceholderText(contact.location) && <PlaceholderBadge />}</div><p className="mt-3 text-slate-600">{contact.location}</p></article>}{contact.social_links.length > 0 && <article className="rounded-2xl border border-line bg-white p-5 md:col-span-2"><h2 className="font-display text-lg font-semibold text-navy">Official social links</h2><ul className="mt-3 flex flex-wrap gap-x-5 gap-y-3">{contact.social_links.map((link) => <li key={link.url}><ExternalLink href={link.url}>{link.label}</ExternalLink></li>)}</ul></article>}</section> : <EmptyState>Official contact details have not been supplied yet.</EmptyState>}<section className="mt-8 rounded-2xl bg-navy p-6 text-white sm:p-8"><h2 className="font-display text-xl font-semibold">Company collaboration?</h2><p className="mt-2 text-slate-200">Use the partnership page to share the kind of collaboration you have in mind.</p><Link href="/partner" className="mt-5 inline-flex rounded-lg bg-white px-4 py-2.5 font-semibold text-navy">Partner With Us</Link></section></>;
+  if (state.status !== 'ready') {
+    return <>
+      <PageHeading title="Contact CSEC ASTU" />
+      {state.status === 'loading' ? <LoadingState /> : (
+        <p role="alert">Contact information is temporarily unavailable. Please try again later.</p>
+      )}
+      <Link href="/partner" className="mt-4 inline-flex min-h-11 items-center text-action underline">Partner With Us</Link>
+    </>;
+  }
+  return <ContactContent contact={state.data} />;
 }
 
 function NotFoundPage() {
@@ -260,6 +285,8 @@ function App() {
       <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-sm text-slate-700">Loading administration...</div>}>
         <AdminApp
           section={route.section}
+          partnershipsPreview={route.section === 'partnerships' && route.preview}
+          contactPreview={route.section === 'contact' && route.preview}
           eventMode={route.section === 'events' ? route.eventMode : undefined}
           eventId={route.section === 'events' ? route.eventId : undefined}
           divisionMode={route.section === 'divisions' ? route.divisionMode : undefined}
@@ -290,10 +317,10 @@ function App() {
   else if (route.page === 'events') content = <EventsPage />;
   else if (route.page === 'event') content = <EventDetailPage slug={route.slug} />;
   else if (route.page === 'partner') content = <PartnerPage />;
-  else if (route.page === 'contact') content = <ContactPage />;
+  else if (route.page === 'contact') content = null;
   else if (route.page === 'not-found') content = <NotFoundPage />;
   else content = <PlaceholderPage />;
-  return <PageShell pathname={pathname}>{content}</PageShell>;
+  return <PageShell pathname={pathname} showContact={route.page === 'contact'}>{content}</PageShell>;
 }
 
 export default App;

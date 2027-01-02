@@ -327,3 +327,46 @@ export type PartnerView = {
   introduction: string | null;
   offers: PartnershipOffer[];
 };
+
+export type ContactLink = {
+  id: string;
+  label: string;
+  url: string;
+  displayOrder: number;
+  isVisible: boolean;
+};
+
+export type ContactDraft = {
+  email: string | null;
+  location: string | null;
+  socialLinks: ContactLink[];
+  isVerified: boolean;
+  evidenceNote: string | null;
+};
+
+export type AdminContact = ContactDraft & {
+  id: string;
+  version: number;
+  status: ContentStatus;
+  hasDraftChanges: boolean;
+  publishedAt: string | null;
+};
+
+export type PartnerKey =
+  'partner.introduction' | `partner.${Exclude<PartnershipInterest, 'other'>}`;
+export type PartnerDraft = {
+  key: PartnerKey;
+  text?: string;
+  title?: string;
+  description?: string;
+  evidenceNote: string | null;
+  isVerified: boolean;
+};
+export type AdminPartner = PartnerDraft & {
+  id: string;
+  version: number;
+  displayOrder?: number;
+  interest: PartnershipInterest | null;
+  status: 'published' | 'draft' | 'hidden';
+  hasDraftChanges: boolean;
+};

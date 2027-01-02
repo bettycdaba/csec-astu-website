@@ -54,3 +54,18 @@ export type AdminHomeContentView = PublicHomeContentView & {
   publishedAt: string | null;
   version: number;
 };
+
+export type PublicContactView = {
+  email: string;
+  location: string;
+  socialLinks: { label: string; url: string }[];
+};
+
+export type AdminContactView =
+  import('../validators/siteContent.validators.js').ContactDraft & {
+    id: string;
+    version: number;
+    status: ContentStatus;
+    publishedAt: string | null;
+    hasDraftChanges: boolean;
+  };

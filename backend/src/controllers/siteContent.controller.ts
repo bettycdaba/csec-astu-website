@@ -4,6 +4,7 @@ import type { AuthenticatedRequest } from '../middleware/auth.js';
 import type { SiteContentService } from '../services/site-content/siteContent.service.js';
 import { AppError, type FieldErrors } from '../utils/errors.js';
 import {
+  contactDraftSchema, contactIdSchema, contactUpdateSchema,
   aboutSectionParamSchema,
   createAboutSectionSchema,
   createHomeContentSchema,
@@ -51,7 +52,135 @@ function getHomeContentId(request: AuthenticatedRequest): string {
 }
 
 export function createSiteContentController(service: SiteContentService) {
+  function partnership(
+    action:
+      'public' | 'read' | Parameters<typeof service.partnerships.write>[0],
+  ) {
+    return async (
+      request: AuthenticatedRequest,
+      response: Response,
+      next: NextFunction,
+    ) => {
+      try {
+        response.setHeader('Cache-Control', 'no-store');
+        const api = service.partnerships;
+        if (action === 'public') {
+          response.json(await api.published());
+          return;
+        }
+        if (!request.auth)
+          throw new AppError(
+            401,
+            'UNAUTHORIZED',
+            'Authentication is required.',
+          );
+        const id = request.params.id as string | undefined;
+        if (action === 'read') {
+          response.json(await api.read(id));
+          return;
+        }
+        const data = await api.write(
+          action,
+          request.auth.user.id,
+          request.body,
+          id,
+        );
+        response.status(action === 'created' ? 201 : 200).json(data);
+      } catch (error) {
+        next(error);
+      }
+    };
+  }
+
+  function contactId(request: AuthenticatedRequest) {
+    const result = contactIdSchema.safeParse(request.params.id);
+    if (!result.success)
+      throw new AppError(400, 'VALIDATION_ERROR', 'Invalid contact ID.');
+    return result.data;
+  }
+
+  function contactAction(
+    action: 'created' | 'updated' | 'published' | 'hidden',
+  ) {
+    return async (
+      request: AuthenticatedRequest,
+      response: Response,
+      next: NextFunction,
+    ) => {
+      try {
+        if (!request.auth)
+          throw new AppError(
+            401,
+            'UNAUTHORIZED',
+            'Authentication is required.',
+          );
+        response.setHeader('Cache-Control', 'no-store');
+        const actorId = request.auth.user.id;
+        if (action === 'published' || action === 'hidden') {
+          const contact = await service.changeContactStatus(
+            action,
+            contactId(request),
+            actorId,
+            expectedVersion(request.body),
+          );
+          response.json({ contact });
+          return;
+        }
+        const body = (
+          action === 'created' ? contactDraftSchema : contactUpdateSchema
+        ).safeParse(request.body);
+        if (!body.success)
+          throw new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Check the highlighted contact fields.',
+            {
+              fieldErrors: toFieldErrors(body.error.issues),
+            },
+          );
+        const target =
+          action === 'updated'
+            ? { id: contactId(request), version: expectedVersion(request.body) }
+            : undefined;
+        const contact = await service.saveContact(body.data, actorId, target);
+        response.status(target ? 200 : 201).json({ contact });
+      } catch (error) {
+        next(error);
+      }
+    };
+  }
+
   return {
+    partnership,
+    async publicContact(
+      _request: AuthenticatedRequest,
+      response: Response,
+      next: NextFunction,
+    ) {
+      response.setHeader('Cache-Control', 'no-store');
+      try {
+        response.json({ contact: await service.getPublicContact() });
+      } catch (error) {
+        next(error);
+      }
+    },
+    async adminContact(
+      _request: AuthenticatedRequest,
+      response: Response,
+      next: NextFunction,
+    ) {
+      response.setHeader('Cache-Control', 'no-store');
+      try {
+        response.json({ contact: await service.getAdminContact() });
+      } catch (error) {
+        next(error);
+      }
+    },
+    createContact: contactAction('created'),
+    updateContact: contactAction('updated'),
+    publishContact: contactAction('published'),
+    hideContact: contactAction('hidden'),
+
     async listPublicAboutSections(
       _request: AuthenticatedRequest,
       response: Response,
