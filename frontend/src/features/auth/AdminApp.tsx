@@ -8,6 +8,7 @@ import AdminTimelineApp from '../timeline/AdminTimelineApp';
 import AdminAchievementsApp from '../achievements/AdminAchievementsApp';
 import AdminStatisticsApp from '../siteContent/AdminStatisticsApp';
 import AdminAboutApp from '../siteContent/AdminAboutApp';
+import AdminContactApp from '../siteContent/AdminContactApp';
 import AdminHomeContentApp from '../siteContent/AdminHomeContentApp';
 import {
   ApiError,
@@ -20,6 +21,7 @@ import {
 import type { AdminRole, AdminUserView } from '../../types/auth';
 
 type AdminSection =
+  | 'contact'
   | 'dashboard'
   | 'login'
   | 'accounts'
@@ -34,6 +36,7 @@ type AdminSection =
 
 type AdminAppProps = {
   section: AdminSection;
+  contactPreview?: boolean;
   eventMode?: 'list' | 'new' | 'edit' | 'preview';
   eventId?: string;
   divisionMode?: 'list' | 'new' | 'edit' | 'preview';
@@ -258,6 +261,9 @@ function DashboardView({ user }: { user: AdminUserView }) {
               className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-navy hover:bg-slate-50"
             >
               Manage homepage copy
+            </Link>
+            <Link href="/admin/contact" className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink">
+              Manage contact information
             </Link>
           </div>
         </section>
@@ -492,6 +498,7 @@ export default function AdminApp({
   statisticId,
   aboutMode,
   aboutSectionId,
+  contactPreview,
   homeMode,
   homeContentId,
 }: AdminAppProps) {
@@ -611,6 +618,7 @@ export default function AdminApp({
     { href: '/admin/achievements', label: 'Achievements', active: section === 'achievements' },
     { href: '/admin/statistics', label: 'Statistics', active: section === 'statistics' },
     { href: '/admin/about-content', label: 'About', active: section === 'about-content' },
+    { href: '/admin/contact', label: 'Contact', active: section === 'contact' },
     { href: '/admin/homepage-content', label: 'Homepage', active: section === 'homepage-content' },
     ...(user.role === 'super_admin'
       ? [{ href: '/admin/accounts', label: 'Accounts', active: section === 'accounts' }]
@@ -746,6 +754,12 @@ export default function AdminApp({
             <AdminAboutApp
               mode={aboutMode ?? 'list'}
               sectionId={aboutSectionId}
+              onAuthExpired={handleSessionRevoked}
+            />
+          ) : section === 'contact' ? (
+            <AdminContactApp
+              key={contactPreview ? 'preview' : 'edit'}
+              preview={Boolean(contactPreview)}
               onAuthExpired={handleSessionRevoked}
             />
           ) : section === 'homepage-content' ? (

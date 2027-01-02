@@ -17,6 +17,7 @@ import type {
   SiteContent,
 } from '../types/content';
 import {
+  getPublicContact,
   getPublicAboutSections,
   getPublicHomeContent,
   getPublicStatistics,
@@ -63,23 +64,6 @@ function partnershipOffers(): PartnershipOffer[] {
       return [];
     }
     return [{ interest, title, description }];
-  });
-}
-
-function socialLinks(value: JsonValue | undefined): { label: string; url: string }[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value.flatMap((item) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      return [];
-    }
-    const label = readString(item.label);
-    const url = readString(item.url);
-    if (!label || !url) {
-      return [];
-    }
-    return [{ label, url }];
   });
 }
 
@@ -164,14 +148,6 @@ export async function getPartner(): Promise<PartnerView> {
   };
 }
 
-export async function getContact(): Promise<ContactView> {
-  const content = publishedByKey('contact.details');
-  if (!content) {
-    return { email: null, location: null, social_links: [] };
-  }
-  return {
-    email: readString(content.value.email),
-    location: readString(content.value.location),
-    social_links: socialLinks(content.value.social_links),
-  };
+export async function getContact(): Promise<ContactView | null> {
+  return getPublicContact();
 }

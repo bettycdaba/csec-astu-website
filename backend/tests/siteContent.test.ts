@@ -14,6 +14,7 @@ import type {
   HomeContentCreateResult,
   HomeContentLifecycleResult,
   HomeContentUpdateResult,
+  ContactWrite,
   SiteContentRecord,
   SiteContentStore,
   StatisticHideResult,
@@ -144,6 +145,41 @@ describe('Phase 4 statistic request validation', () => {
 });
 
 class InMemorySiteContentStore implements SiteContentStore {
+  contact: SiteContentRecord | null = null;
+  contactActions: string[] = [];
+
+  async getContact(publicOnly: boolean) {
+    return publicOnly && this.contact?.status !== 'published'
+      ? null
+      : this.contact;
+  }
+
+  async writeContact({ target, action, changes, now }: ContactWrite) {
+    const old = this.contact;
+    if (target) {
+      if (!old || old.id !== target.id || old.key !== 'contact.details')
+        return null;
+      checkVersion(old.version, target.version);
+    } else if (old) return null;
+    const patch = changes(old);
+    this.contact = {
+      id: firstStatisticId,
+      key: 'contact.details',
+      isStatistic: false,
+      value: patch.value ?? old?.value ?? {},
+      isVerified: patch.isVerified ?? old?.isVerified ?? false,
+      asOf: null,
+      status: patch.status ?? old?.status ?? 'draft',
+      publishedAt: action === 'published' ? now : (old?.publishedAt ?? null),
+      publishedData: patch.publishedData ?? old?.publishedData ?? null,
+      version: (old?.version ?? 0) + 1,
+      createdAt: old?.createdAt ?? now,
+      updatedAt: now,
+    };
+    this.contactActions.push(action);
+    return this.contact;
+  }
+
   public statistics = new Map<string, SiteContentRecord>();
   private nextId = 0;
   private nextHomeId = 10;
@@ -887,8 +923,7 @@ describe('Phase 4 homepage content publishing service', () => {
   });
 });
 
-describe('Phase 4 statistic API route protection', () => {
-  it('protects admin requests and reports unverified publication attempts', async () => {
+async function startSiteContentApi() {
     const store = new InMemorySiteContentStore();
     const service = new SiteContentService(store);
     const config: AppConfig = {
@@ -969,6 +1004,12 @@ describe('Phase 4 statistic API route protection', () => {
     const address = server.address();
     assert.ok(address && typeof address !== 'string');
     const siteContentUrl = `http://127.0.0.1:${address.port}/api/v1/site-content`;
+  return { store, server, siteContentUrl };
+}
+
+describe('Phase 4 statistic API route protection', () => {
+  it('protects admin requests and reports unverified publication attempts', async () => {
+    const { server, siteContentUrl } = await startSiteContentApi();
     const baseUrl = `${siteContentUrl}/statistics`;
     try {
       assert.equal((await fetch(`${baseUrl}/admin/list`)).status, 401);
@@ -1167,4 +1208,260 @@ it('omits undated or invalid legacy statistic snapshots without changing the rec
     assert.deepEqual(await service.listPublicStatistics(), []);
     assert.equal(store.statistics.get(firstStatisticId), legacy);
   }
+});
+
+async function contactApi() {
+  const { server, siteContentUrl, store } = await startSiteContentApi();
+  const call = async (
+    path = '',
+    method = 'GET',
+    body?: unknown,
+    role = 'content_admin',
+    csrf = true,
+    origin = 'http://localhost:5173',
+  ) => {
+    const response = await fetch(siteContentUrl + '/contact' + path, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        'X-Test-Role': role,
+        ...(csrf ? { 'X-CSRF-Token': 'statistic-csrf-token' } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, ...(await response.json()) };
+  };
+  return {
+    call,
+    store,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+const contactFixture = {
+  email: 'fixture@example.test',
+  location: 'Test location',
+  isVerified: true,
+  evidenceNote: 'Internal only',
+  socialLinks: [
+    {
+      id: firstStatisticId,
+      label: 'Alpha',
+      url: 'https://alpha.example.edu',
+      displayOrder: 0,
+      isVisible: true,
+    },
+    {
+      id: secondStatisticId,
+      label: 'Beta',
+      url: 'https://beta.example.edu',
+      displayOrder: 1,
+      isVisible: true,
+    },
+    {
+      id: actorId,
+      label: 'Private',
+      url: 'https://hidden.example.edu',
+      displayOrder: 2,
+      isVisible: false,
+    },
+  ],
+};
+
+it('AUTH-01 to 11: protect contact mutations, enforce roles, origin, CSRF, module and version', async (t) => {
+  const { call, close } = await contactApi();
+  t.after(close);
+  assert.equal((await call('/admin', 'GET', undefined, '')).status, 401);
+  assert.equal((await call('/admin', 'POST', contactFixture, '')).status, 401);
+  assert.equal(
+    (await call('/admin', 'POST', contactFixture, 'content_admin', false))
+      .status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        '/admin',
+        'POST',
+        contactFixture,
+        'super_admin',
+        true,
+        'https://bad.invalid',
+      )
+    ).status,
+    403,
+  );
+  assert.equal((await call('/admin')).contact, null);
+  const created = await call('/admin', 'POST', contactFixture);
+  assert.equal(created.status, 201);
+  assert.equal((await call('/admin', 'POST', contactFixture)).status, 409);
+  const path = '/admin/' + created.contact.id;
+  for (const action of ['/publish', '/hide']) {
+    assert.equal(
+      (
+        await call('/admin/' + secondStatisticId + action, 'POST', {
+          version: 1,
+        })
+      ).status,
+      404,
+    );
+    for (const version of [undefined, 0, -1, '1', 1.1]) {
+      assert.equal(
+        (await call(path + action, 'POST', { version })).status,
+        400,
+      );
+    }
+  }
+  assert.equal(
+    (
+      await call('/admin/' + secondStatisticId, 'PATCH', {
+        ...contactFixture,
+        version: 1,
+      })
+    ).status,
+    404,
+  );
+  assert.equal(
+    (await call(path + '/publish', 'POST', { version: 1 }, 'super_admin'))
+      .status,
+    200,
+  );
+  assert.equal(
+    (await call(path + '/hide', 'POST', { version: 1 })).status,
+    409,
+  );
+  assert.equal(
+    (await call(path + '/publish', 'POST', { version: 1 })).status,
+    409,
+  );
+  assert.equal((await call()).status, 200);
+});
+
+it('CT-01/02/08-18: preserve live contact through edits, renew verification and hide safely', async (t) => {
+  const { call, store, close } = await contactApi();
+  t.after(close);
+  const { contact } = await call('/admin', 'POST', contactFixture);
+  const path = '/admin/' + contact.id;
+  const publish = (version: number) =>
+    call(path + '/publish', 'POST', { version });
+  assert.equal((await call()).status, 404);
+  assert.equal((await publish(1)).status, 200);
+  const live = await call();
+  assert.deepEqual(live.contact, {
+    email: contactFixture.email,
+    location: contactFixture.location,
+    socialLinks: contactFixture.socialLinks
+      .slice(0, 2)
+      .map(({ label, url }) => ({ label, url })),
+  });
+  const reordered = {
+    ...contactFixture,
+    socialLinks: contactFixture.socialLinks.map((link, i) => ({
+      ...link,
+      displayOrder: i < 2 ? 1 - i : i,
+    })),
+  };
+  const saved = await call(path, 'PATCH', { ...reordered, version: 2 });
+  assert.equal(saved.contact.isVerified, true);
+  assert.equal(saved.contact.hasDraftChanges, true);
+  assert.deepEqual(await call(), live);
+  assert.equal((await publish(3)).status, 200);
+  const sorted = await call();
+  assert.equal(sorted.contact.socialLinks[0].label, 'Beta');
+  const edited = {
+    ...contactFixture,
+    socialLinks: [{ ...contactFixture.socialLinks[0], label: 'Changed' }],
+  };
+  const changed = await call(path, 'PATCH', { ...edited, version: 4 });
+  assert.equal(changed.contact.isVerified, false);
+  assert.ok((await publish(5)).fieldErrors.isVerified);
+  assert.deepEqual(await call(), sorted);
+  assert.equal(
+    (await call(path, 'PATCH', { ...edited, version: 4 })).status,
+    409,
+  );
+  assert.equal(
+    (await call(path, 'PATCH', { ...edited, version: 5 })).contact.isVerified,
+    true,
+  );
+  assert.equal((await publish(6)).contact.hasDraftChanges, false);
+  assert.equal((await call()).contact.socialLinks[0].label, 'Changed');
+  assert.equal(
+    (await call(path + '/hide', 'POST', { version: 7 })).status,
+    200,
+  );
+  assert.equal((await call()).status, 404);
+  assert.equal((await call('/admin')).contact.status, 'hidden');
+  assert.equal(store.contactActions.length, 8);
+  assert.ok(store.contact);
+  store.contact.status = 'published';
+  store.contact.publishedData = { email: 'broken' };
+  assert.equal((await call()).status, 404);
+});
+
+it('AUTH-12: one competing contact edit succeeds and one conflicts, without a second audit', async (t) => {
+  const { call, store, close } = await contactApi();
+  t.after(close);
+  const input = { ...contactFixture, socialLinks: [] };
+  const { contact } = await call('/admin', 'POST', input);
+  const path = '/admin/' + contact.id;
+  assert.equal(
+    (await call(path + '/publish', 'POST', { version: 1 })).status,
+    200,
+  );
+  assert.deepEqual((await call()).contact.socialLinks, []);
+  const results = await Promise.all(
+    ['First edit', 'Second edit'].map((location) =>
+      call(path, 'PATCH', { ...input, location, version: 2 }),
+    ),
+  );
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  const winner = results.find((r) => r.status === 200).contact;
+  assert.equal(winner.isVerified, false);
+  assert.equal(winner.version, 3);
+  assert.deepEqual((await call('/admin')).contact, winner);
+  assert.equal((await call()).contact.location, input.location);
+  assert.deepEqual(store.contactActions, ['created', 'published', 'updated']);
+});
+
+it('CT-01/04/05: save a blank draft and return publication errors without creating a public copy', async (t) => {
+  const { call, close, store } = await contactApi();
+  t.after(close);
+  const draft = {
+    email: null,
+    location: null,
+    socialLinks: [],
+    evidenceNote: null,
+    isVerified: false,
+  };
+  const { contact } = await call('/admin', 'POST', draft);
+  assert.equal(contact.status, 'draft');
+  const path = '/admin/' + contact.id;
+  const result = await call(path + '/publish', 'POST', { version: 1 });
+  assert.equal(result.status, 400);
+  assert.deepEqual(Object.keys(result.fieldErrors).sort(), ['email', 'isVerified', 'location']);
+  const invalid = await call(path, 'PATCH', {
+    ...draft, email: 'invalid', version: 1,
+  });
+  assert.equal(invalid.status, 400);
+  assert.ok(invalid.fieldErrors.email);
+  assert.equal((await call()).status, 404);
+  assert.deepEqual(store.contactActions, ['created']);
+});
+
+it('a changed email or visible link requires fresh approval, a private note does not', async (t) => {
+  const { call, close } = await contactApi();
+  t.after(close);
+  const { contact } = await call('/admin', 'POST', contactFixture);
+  const path = '/admin/' + contact.id;
+  const edit = async (patch: Partial<typeof contactFixture>, version: number) =>
+    (await call(path, 'PATCH', { ...contactFixture, ...patch, version })).contact;
+  assert.equal((await edit({ evidenceNote: 'Reviewed' }, 1)).isVerified, true);
+  assert.equal((await edit({ email: 'another@example.test' }, 2)).isVerified, false);
+  assert.equal((await edit({}, 3)).isVerified, true);
+  const socialLinks = contactFixture.socialLinks.map((link, i) =>
+    i === 0 ? { ...link, isVisible: false } : link,
+  );
+  assert.equal((await edit({ socialLinks }, 4)).isVerified, false);
 });

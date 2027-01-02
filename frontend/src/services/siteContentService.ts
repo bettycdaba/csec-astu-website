@@ -1,4 +1,5 @@
 import type {
+  AdminContact, ContactDraft, ContactView,
   AboutSectionKey,
   AboutSectionView,
   AdminHomeContentView,
@@ -405,4 +406,66 @@ export async function hideAdminHomeContent(
     includeCsrf: true,
   });
   return toAdminHomeContentView(data.content);
+}
+
+const contactPath = '/site-content/contact';
+
+export async function getPublicContact(): Promise<ContactView | null> {
+  const response = await fetch(API_PREFIX + contactPath, {
+    credentials: 'omit',
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+  });
+  if (response.status === 404) return null;
+  if (!response.ok)
+    throw new Error('Contact information is temporarily unavailable.');
+  const { contact } = (await response.json()) as {
+    contact: {
+      email: string;
+      location: string;
+      socialLinks: ContactView['social_links'];
+    };
+  };
+  return {
+    email: contact.email,
+    location: contact.location,
+    social_links: contact.socialLinks,
+  };
+}
+
+export async function getAdminContact() {
+  const result = await requestAuthenticatedJson<{
+    contact: AdminContact | null;
+  }>(contactPath + '/admin');
+  return result.contact;
+}
+
+export async function saveAdminContact(
+  input: ContactDraft,
+  record: AdminContact | null,
+) {
+  const path =
+    contactPath +
+    '/admin' +
+    (record ? '/' + encodeURIComponent(record.id) : '');
+  const result = await requestAuthenticatedJson<{ contact: AdminContact }>(
+    path,
+    {
+      method: record ? 'PATCH' : 'POST',
+      body: record ? { ...input, version: record.version } : input,
+      includeCsrf: true,
+    },
+  );
+  return result.contact;
+}
+
+export async function changeContactStatus(
+  record: AdminContact,
+  action: 'publish' | 'hide',
+) {
+  const result = await requestAuthenticatedJson<{ contact: AdminContact }>(
+    contactPath + '/admin/' + encodeURIComponent(record.id) + '/' + action,
+    { method: 'POST', body: { version: record.version }, includeCsrf: true },
+  );
+  return result.contact;
 }

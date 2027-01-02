@@ -327,3 +327,27 @@ export type PartnerView = {
   introduction: string | null;
   offers: PartnershipOffer[];
 };
+
+export type ContactLink = {
+  id: string;
+  label: string;
+  url: string;
+  displayOrder: number;
+  isVisible: boolean;
+};
+
+export type ContactDraft = {
+  email: string | null;
+  location: string | null;
+  socialLinks: ContactLink[];
+  isVerified: boolean;
+  evidenceNote: string | null;
+};
+
+export type AdminContact = ContactDraft & {
+  id: string;
+  version: number;
+  status: ContentStatus;
+  hasDraftChanges: boolean;
+  publishedAt: string | null;
+};

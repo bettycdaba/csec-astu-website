@@ -1,3 +1,14 @@
+import {
+  contactDraftSchema,
+  publicContactSchema,
+  validateContactPublication,
+  type ContactDraft,
+} from '../../validators/siteContent.validators.js';
+import type {
+  AdminContactView,
+  PublicContactView,
+} from '../../types/siteContent.js';
+
 import { publicationDate, validateStatisticPublication } from '../../validators/siteContent.validators.js';
 import { checkVersion } from '../../validators/contentLifecycle.validators.js';
 import type {
@@ -303,11 +314,168 @@ function validateHomeContentForPublish(content: SiteContentRecord): void {
   }
 }
 
+function contactDraft(row: SiteContentRecord): ContactDraft {
+  const { email, location, social_links, evidence_note } = row.value;
+  const result = contactDraftSchema.safeParse({
+    email,
+    location,
+    evidenceNote: evidence_note ?? null,
+    isVerified: row.isVerified,
+    socialLinks: Array.isArray(social_links)
+      ? social_links.map((link) => ({
+          id: link?.id,
+          label: link?.label,
+          url: link?.url,
+          displayOrder: link?.display_order,
+          isVisible: link?.is_visible,
+        }))
+      : null,
+  });
+  if (!result.success)
+    throw new AppError(
+      409,
+      'INVALID_CONTACT',
+      'The saved contact data needs review.',
+    );
+  result.data.socialLinks.sort((a, b) => a.displayOrder - b.displayOrder);
+  return result.data;
+}
+
+function publicFields(input: ContactDraft) {
+  return {
+    email: input.email,
+    location: input.location,
+    socialLinks: input.socialLinks
+      .filter((link) => link.isVisible)
+      .sort((a, b) => a.displayOrder - b.displayOrder)
+      .map(({ label, url }) => ({ label, url })),
+  };
+}
+
+// IDs, hidden links, private notes and display positions do not change public facts.
+function contactFacts(draft: ContactDraft) {
+  const fields = publicFields(draft);
+  return JSON.stringify([
+    fields.email,
+    fields.location,
+    fields.socialLinks.map((link) => JSON.stringify(link)).sort(),
+  ]);
+}
+
+function contactValues(input: ContactDraft, current: SiteContentRecord | null) {
+  const changed =
+    current?.isVerified &&
+    contactFacts(contactDraft(current)) !== contactFacts(input);
+  return {
+    isVerified: changed ? false : input.isVerified,
+    value: {
+      email: input.email,
+      location: input.location,
+      evidence_note: input.evidenceNote,
+      social_links: input.socialLinks.map((link) => ({
+        id: link.id,
+        label: link.label,
+        url: link.url,
+        display_order: link.displayOrder,
+        is_visible: link.isVisible,
+      })),
+    },
+  };
+}
+
+function adminContact(row: SiteContentRecord): AdminContactView {
+  const draft = contactDraft(row);
+  const snapshot = publicContactSchema.safeParse(row.publishedData);
+  return {
+    ...draft,
+    id: row.id,
+    version: row.version,
+    status: row.status,
+    publishedAt: row.publishedAt?.toISOString() ?? null,
+    hasDraftChanges:
+      row.status === 'published' &&
+      (!draft.isVerified ||
+        !snapshot.success ||
+        JSON.stringify(publicFields(draft)) !== JSON.stringify(snapshot.data)),
+  };
+}
+
+function missingContact() {
+  return new AppError(
+    404,
+    'CONTACT_NOT_FOUND',
+    'Contact information is unavailable.',
+  );
+}
+
 export class SiteContentService {
   constructor(
     private readonly store: SiteContentStore,
     private readonly clock: () => Date = () => new Date(),
   ) {}
+
+  async getPublicContact(): Promise<PublicContactView> {
+    const row = await this.store.getContact(true);
+    const snapshot = publicContactSchema.safeParse(row?.publishedData);
+    // The verification flag belongs to the working draft. Only verified copies reach publishedData.
+    if (row?.status !== 'published' || !snapshot.success)
+      throw missingContact();
+    return snapshot.data;
+  }
+
+  async getAdminContact(): Promise<AdminContactView | null> {
+    const row = await this.store.getContact(false);
+    return row ? adminContact(row) : null;
+  }
+
+  async saveContact(
+    input: ContactDraft,
+    actorId: string,
+    target?: { id: string; version: number },
+  ) {
+    const row = await this.store.writeContact({
+      action: target ? 'updated' : 'created',
+      actorId,
+      now: this.clock(),
+      target,
+      changes: (current) => contactValues(input, current),
+    });
+    if (!row) {
+      if (target) throw missingContact();
+      throw new AppError(
+        409,
+        'CONTACT_EXISTS',
+        'Contact information already exists. Reload before editing.',
+      );
+    }
+    return adminContact(row);
+  }
+
+  async changeContactStatus(
+    action: 'published' | 'hidden',
+    id: string,
+    actorId: string,
+    version: number,
+  ) {
+    const row = await this.store.writeContact({
+      action,
+      actorId,
+      now: this.clock(),
+      target: { id, version },
+      changes: (current) => {
+        if (!current) throw missingContact();
+        if (action === 'hidden') return { status: 'hidden' };
+        const draft = contactDraft(current);
+        validateContactPublication(draft);
+        return {
+          status: 'published',
+          publishedData: publicContactSchema.parse(publicFields(draft)),
+        };
+      },
+    });
+    if (!row) throw missingContact();
+    return adminContact(row);
+  }
 
   async listPublicStatistics(): Promise<PublicStatisticView[]> {
     return (await this.store.listPublicStatistics())

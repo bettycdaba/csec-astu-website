@@ -18,6 +18,22 @@ export function createSiteContentRoutes(deps: {
     requireRole('content_admin', 'super_admin'),
   ];
 
+  const contactWrite = [...adminAccess, checkOrigin, requireCsrf];
+  router.get('/contact', controller.publicContact);
+  router.get('/contact/admin', ...adminAccess, controller.adminContact);
+  router.post('/contact/admin', ...contactWrite, controller.createContact);
+  router.patch('/contact/admin/:id', ...contactWrite, controller.updateContact);
+  router.post(
+    '/contact/admin/:id/publish',
+    ...contactWrite,
+    controller.publishContact,
+  );
+  router.post(
+    '/contact/admin/:id/hide',
+    ...contactWrite,
+    controller.hideContact,
+  );
+
   router.get('/about/admin/list', ...adminAccess, controller.listAdminAboutSections);
   router.get('/about/admin/:id', ...adminAccess, controller.getAdminAboutSection);
   router.post(

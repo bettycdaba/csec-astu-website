@@ -75,7 +75,22 @@ export type HomeContentLifecycleResult =
   | { kind: 'updated'; content: SiteContentRecord }
   | { kind: 'not_found' };
 
+export type ContactWrite = {
+  action: 'created' | 'updated' | 'published' | 'hidden';
+  actorId: string;
+  now: Date;
+  target?: { id: string; version: number };
+  changes: (current: SiteContentRecord | null) => {
+    value?: Prisma.InputJsonObject;
+    isVerified?: boolean;
+    status?: 'published' | 'hidden';
+    publishedData?: Prisma.InputJsonObject;
+  };
+};
+
 export interface SiteContentStore {
+  getContact(publicOnly: boolean): Promise<SiteContentRecord | null>;
+  writeContact(write: ContactWrite): Promise<SiteContentRecord | null>;
   listPublicStatistics(): Promise<SiteContentRecord[]>;
   listAdminStatistics(): Promise<SiteContentRecord[]>;
   getAdminStatistic(id: string): Promise<SiteContentRecord | null>;
@@ -245,6 +260,75 @@ export function createPrismaSiteContentStore(
   prisma: PrismaClient,
 ): SiteContentStore {
   return {
+    async getContact(publicOnly) {
+      const row = await prisma.siteContent.findUnique({
+        where: {
+          key: 'contact.details',
+          isStatistic: false,
+          ...(publicOnly ? { status: 'published' as const } : {}),
+        },
+      });
+      return row ? mapRecord(row) : null;
+    },
+
+    async writeContact({ action, actorId, now, target, changes }) {
+      try {
+        return await prisma.$transaction(async (tx) => {
+          const identity = { key: 'contact.details', isStatistic: false };
+          let row: PrismaSiteContentRecord;
+          if (target) {
+            const current = await tx.siteContent.findUnique({
+              where: { id: target.id, ...identity },
+            });
+            if (!current) return null;
+            checkVersion(current.version, target.version);
+            row = await tx.siteContent
+              .update({
+                where: { ...target, ...identity },
+                data: {
+                  ...changes(mapRecord(current)),
+                  ...(action === 'published'
+                    ? { publishedAt: now, publishedBy: actorId }
+                    : {}),
+                  updatedAt: now,
+                  updatedBy: actorId,
+                  version: { increment: 1 },
+                },
+              })
+              .catch(conditionalWriteFailure);
+          } else {
+            const draft = changes(null);
+            if (!draft.value) throw new Error('Missing contact draft.');
+            row = await tx.siteContent.create({
+              data: {
+                ...identity,
+                value: draft.value,
+                isVerified: draft.isVerified,
+                status: 'draft',
+                createdBy: actorId,
+                updatedBy: actorId,
+                createdAt: now,
+                updatedAt: now,
+              },
+            });
+          }
+          await tx.auditLog.create({
+            data: {
+              actorId,
+              action: 'site_content.contact.' + action,
+              entityType: 'site_content',
+              entityId: row.id,
+              createdAt: now,
+            },
+          });
+          return mapRecord(row);
+        });
+      } catch (error) {
+        if (!target && isDuplicateKey(error)) return null;
+        throw error;
+      }
+    },
+
     async listPublicStatistics() {
       const rows = await prisma.siteContent.findMany({
         where: { isStatistic: true, isVerified: true, status: 'published' },
