@@ -1,3 +1,4 @@
+import { expectedVersion } from '../validators/contentLifecycle.validators.js';
 import type { NextFunction, Response } from 'express';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { AppError, type FieldErrors } from '../utils/errors.js';
@@ -121,7 +122,7 @@ export function createEventsController(eventService: EventService) {
         if (!request.auth) {
           throw new AppError(401, 'UNAUTHORIZED', 'Authentication is required.');
         }
-        const event = await eventService.publish(getUuidParam(request), request.auth.user.id);
+        const event = await eventService.publish(getUuidParam(request), request.auth.user.id, expectedVersion(request.body));
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ event, published: true });
       } catch (error) {
@@ -134,7 +135,7 @@ export function createEventsController(eventService: EventService) {
         if (!request.auth) {
           throw new AppError(401, 'UNAUTHORIZED', 'Authentication is required.');
         }
-        const event = await eventService.hide(getUuidParam(request), request.auth.user.id);
+        const event = await eventService.hide(getUuidParam(request), request.auth.user.id, expectedVersion(request.body));
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ event, hidden: true });
       } catch (error) {
@@ -147,7 +148,7 @@ export function createEventsController(eventService: EventService) {
         if (!request.auth) {
           throw new AppError(401, 'UNAUTHORIZED', 'Authentication is required.');
         }
-        await eventService.delete(getUuidParam(request), request.auth.user.id);
+        await eventService.delete(getUuidParam(request), request.auth.user.id, expectedVersion(request.body));
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ deleted: true });
       } catch (error) {

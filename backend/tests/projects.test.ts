@@ -1,3 +1,4 @@
+import { checkVersion } from '../src/validators/contentLifecycle.validators.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { describe, it } from 'node:test';
@@ -161,9 +162,10 @@ class InMemoryProjectStore implements ProjectStore {
     return { kind: 'updated', project: updated };
   }
 
-  async publish(id, input, _actorId, now): Promise<ProjectLifecycleResult> {
+  async publish(id, input, _actorId, now, version: number): Promise<ProjectLifecycleResult> {
     const current = this.projects.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const outcomesVerified = input.outcomesVerified && Boolean(current.outcomes?.trim());
     const publishedData = {
       divisionId: current.divisionId,
@@ -195,9 +197,10 @@ class InMemoryProjectStore implements ProjectStore {
     return { kind: 'updated', project: updated };
   }
 
-  async hide(id, _actorId, now): Promise<ProjectLifecycleResult> {
+  async hide(id, _actorId, now, version: number): Promise<ProjectLifecycleResult> {
     const current = this.projects.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const updated = {
       ...current,
       status: 'hidden' as const,
@@ -208,9 +211,10 @@ class InMemoryProjectStore implements ProjectStore {
     return { kind: 'updated', project: updated };
   }
 
-  async delete(id): Promise<ProjectDeleteResult> {
+  async delete(id, _actorId, version: number): Promise<ProjectDeleteResult> {
     const current = this.projects.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     if (current.status === 'published') return { kind: 'cannot_delete' };
     this.projects.delete(id);
     return { kind: 'deleted' };
@@ -261,7 +265,7 @@ describe('Phase 4 project publishing service', () => {
     const draft = await service.getAdminById(projectId);
     assert.equal(draft.status, 'draft');
 
-    await service.publish(projectId, { outcomesVerified: false }, actorId);
+    await service.publish(projectId, { outcomesVerified: false }, actorId, 1);
     const publicProject = await service.getPublicBySlug('verified-project');
     assert.equal(publicProject?.outcomes, null);
     assert.equal(publicProject?.problem, validProject.problem);
@@ -287,18 +291,18 @@ describe('Phase 4 project publishing service', () => {
       service.update(projectId, { version: 4, title: 'Stale edit' }, actorId),
       (error: unknown) => error instanceof AppError && error.code === 'STALE_PROJECT',
     );
-    await service.publish(projectId, { outcomesVerified: true }, actorId);
+    await service.publish(projectId, { outcomesVerified: true }, actorId, 1);
     const publicProject = await service.getPublicBySlug('verified-project');
     assert.equal(publicProject?.outcomes, validProject.outcomes);
     assert.equal((await service.getAdminById(projectId)).outcomesVerified, true);
 
     await assert.rejects(
-      service.delete(projectId, actorId),
+      service.delete(projectId, actorId, 2),
       (error: unknown) => error instanceof AppError && error.code === 'PUBLISHED_PROJECT_DELETE',
     );
-    await service.hide(projectId, actorId);
+    await service.hide(projectId, actorId, 2);
     assert.equal(await service.getPublicBySlug('verified-project'), null);
-    await service.delete(projectId, actorId);
+    await service.delete(projectId, actorId, 3);
     assert.equal(await service.getAdminById(projectId).catch(() => null), null);
   });
 });

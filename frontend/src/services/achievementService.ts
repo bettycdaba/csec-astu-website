@@ -129,11 +129,13 @@ export async function updateAdminAchievement(
 
 export async function publishAdminAchievement(
   id: string,
+  version: number,
 ): Promise<AdminAchievementView> {
   const data = await requestAuthenticatedJson<{
     achievement: AdminAchievementResponse;
   }>(`/achievements/admin/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
+    body: { version },
     includeCsrf: true,
   });
   return toAdminAchievementView(data.achievement);
@@ -141,11 +143,13 @@ export async function publishAdminAchievement(
 
 export async function hideAdminAchievement(
   id: string,
+  version: number,
 ): Promise<AdminAchievementView> {
   const data = await requestAuthenticatedJson<{
     achievement: AdminAchievementResponse;
   }>(`/achievements/admin/${encodeURIComponent(id)}/hide`, {
     method: 'POST',
+    body: { version },
     includeCsrf: true,
   });
   return toAdminAchievementView(data.achievement);

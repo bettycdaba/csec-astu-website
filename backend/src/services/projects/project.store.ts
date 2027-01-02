@@ -1,3 +1,4 @@
+import { checkVersion, conditionalWriteFailure } from '../../validators/contentLifecycle.validators.js';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type {
   CreateProjectInput,
@@ -83,9 +84,10 @@ export interface ProjectStore {
     input: PublishProjectInput,
     actorId: string,
     now: Date,
+    version: number,
   ): Promise<ProjectPublishResult>;
-  hide(id: string, actorId: string, now: Date): Promise<ProjectLifecycleResult>;
-  delete(id: string, actorId: string): Promise<ProjectDeleteResult>;
+  hide(id: string, actorId: string, now: Date, version: number): Promise<ProjectLifecycleResult>;
+  delete(id: string, actorId: string, version: number): Promise<ProjectDeleteResult>;
 }
 
 const mediaSelect = {
@@ -444,7 +446,7 @@ export function createPrismaProjectStore(prisma: PrismaClient): ProjectStore {
           }
 
           await tx.project.update({
-            where: { id },
+            where: { id, version: input.version },
             data: {
               divisionId: input.divisionId,
               title: input.title,
@@ -464,7 +466,7 @@ export function createPrismaProjectStore(prisma: PrismaClient): ProjectStore {
               updatedAt: now,
               version: { increment: 1 },
             },
-          });
+          }).catch(conditionalWriteFailure);
           if (input.mediaIds !== undefined) {
             await replaceScreenshots(tx, id, input.mediaIds);
           }
@@ -497,7 +499,7 @@ export function createPrismaProjectStore(prisma: PrismaClient): ProjectStore {
       }
     },
 
-    async publish(id, input, actorId, now) {
+    async publish(id, input, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.project.findUnique({
           where: { id },
@@ -506,6 +508,7 @@ export function createPrismaProjectStore(prisma: PrismaClient): ProjectStore {
         if (!current) {
           return { kind: 'not_found' as const };
         }
+        checkVersion(current.version, version);
         if (await hasPublishedSlugConflict(tx, current.slug, id)) {
           return { kind: 'duplicate_slug' as const };
         }
@@ -530,7 +533,7 @@ export function createPrismaProjectStore(prisma: PrismaClient): ProjectStore {
           displayOrder: current.displayOrder,
         };
         await tx.project.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'published',
             publishedData: snapshot,
@@ -540,7 +543,7 @@ export function createPrismaProjectStore(prisma: PrismaClient): ProjectStore {
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -557,21 +560,22 @@ export function createPrismaProjectStore(prisma: PrismaClient): ProjectStore {
       });
     },
 
-    async hide(id, actorId, now) {
+    async hide(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.project.findUnique({ where: { id } });
         if (!current) {
           return { kind: 'not_found' as const };
         }
+        checkVersion(current.version, version);
         await tx.project.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'hidden',
             updatedBy: actorId,
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -588,16 +592,17 @@ export function createPrismaProjectStore(prisma: PrismaClient): ProjectStore {
       });
     },
 
-    async delete(id, actorId) {
+    async delete(id, actorId, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.project.findUnique({ where: { id } });
         if (!current) {
           return { kind: 'not_found' as const };
         }
+        checkVersion(current.version, version);
         if (current.status === 'published') {
           return { kind: 'cannot_delete' as const };
         }
-        await tx.project.delete({ where: { id } });
+        await tx.project.delete({ where: { id, version, status: { in: ['draft', 'hidden'] } } }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,

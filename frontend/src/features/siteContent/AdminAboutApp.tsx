@@ -104,9 +104,9 @@ function AboutList({ onAuthExpired }: Pick<Props, 'onAuthExpired'>) {
     setError(null);
     try {
       if (action === 'publish') {
-        await publishAdminAboutSection(section.id);
+        await publishAdminAboutSection(section.id, section.version);
       } else {
-        await hideAdminAboutSection(section.id);
+        await hideAdminAboutSection(section.id, section.version);
       }
       setSections(await listAdminAboutSections());
     } catch (caught) {
@@ -389,14 +389,12 @@ function AboutEditor({
       setRecord(saved);
       setForm(formFromSection(saved));
       if (publishAfterSave) {
-        await publishAdminAboutSection(saved.id);
+        setRecord(await publishAdminAboutSection(saved.id, saved.version));
       }
       if (previewAfterSave) {
         navigate(`/admin/about-content/${saved.id}/preview`);
       } else if (mode === 'new') {
         navigate(`/admin/about-content/${saved.id}`);
-      } else {
-        setRecord(await getAdminAboutSection(saved.id));
       }
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {

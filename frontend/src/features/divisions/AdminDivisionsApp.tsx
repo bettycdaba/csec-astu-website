@@ -138,18 +138,18 @@ function DivisionList({ onAuthExpired }: Pick<Props, 'onAuthExpired'>) {
     try {
       if (action === 'delete') {
         if (
-          !window.confirm(`Delete "${division.name}"? This cannot be undone.`)
+          !window.confirm(`Delete "${division.name}"? Linked gallery and event associations will be removed. This cannot be undone.`)
         )
           return;
-        await deleteAdminDivision(division.id);
+        await deleteAdminDivision(division.id, division.version);
         setDivisions((items) =>
           items.filter((item) => item.id !== division.id),
         );
       } else {
         const updated =
           action === 'publish'
-            ? await publishAdminDivision(division.id)
-            : await hideAdminDivision(division.id);
+            ? await publishAdminDivision(division.id, division.version)
+            : await hideAdminDivision(division.id, division.version);
         setDivisions((items) =>
           items.map((item) => (item.id === updated.id ? updated : item)),
         );
@@ -260,10 +260,12 @@ function DivisionList({ onAuthExpired }: Pick<Props, 'onAuthExpired'>) {
                   <button
                     type="button"
                     disabled={
-                      busyId === division.id || division.project_count > 0
+                      busyId === division.id || division.status === 'published' || division.project_count > 0
                     }
                     title={
-                      division.project_count > 0
+                      division.status === 'published'
+                        ? 'Hide the division before deleting it.'
+                        : division.project_count > 0
                         ? 'Reassign all linked projects before deleting this division.'
                         : undefined
                     }
@@ -610,7 +612,7 @@ function DivisionEditor({
         })),
       );
       if (publishAfterSave) {
-        const published = await publishAdminDivision(saved.id);
+        const published = await publishAdminDivision(saved.id, saved.version);
         setRecord(published);
         setNotice(
           'Division published. It is now available on the public site.',

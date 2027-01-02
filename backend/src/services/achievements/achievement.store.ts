@@ -1,3 +1,4 @@
+import { checkVersion, conditionalWriteFailure } from '../../validators/contentLifecycle.validators.js';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type {
   CreateAchievementInput,
@@ -56,8 +57,9 @@ export interface AchievementStore {
     id: string,
     actorId: string,
     now: Date,
+    version: number,
   ): Promise<AchievementPublishResult>;
-  hide(id: string, actorId: string, now: Date): Promise<AchievementLifecycleResult>;
+  hide(id: string, actorId: string, now: Date, version: number): Promise<AchievementLifecycleResult>;
 }
 
 type PrismaAchievementRecord = Prisma.AchievementGetPayload<Record<string, never>>;
@@ -147,7 +149,7 @@ export function createPrismaAchievementStore(prisma: PrismaClient): AchievementS
           return { kind: 'cannot_unverify_published' as const };
         }
         const achievement = await tx.achievement.update({
-          where: { id },
+          where: { id, version: input.version },
           data: {
             title: input.title,
             description: input.description,
@@ -159,7 +161,7 @@ export function createPrismaAchievementStore(prisma: PrismaClient): AchievementS
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -172,10 +174,11 @@ export function createPrismaAchievementStore(prisma: PrismaClient): AchievementS
       });
     },
 
-    async publish(id, actorId, now) {
+    async publish(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.achievement.findUnique({ where: { id } });
         if (!current) return { kind: 'not_found' as const };
+        checkVersion(current.version, version);
         if (!current.isVerified) return { kind: 'unverified' as const };
         const snapshot = {
           title: current.title,
@@ -186,7 +189,7 @@ export function createPrismaAchievementStore(prisma: PrismaClient): AchievementS
           displayOrder: current.displayOrder,
         };
         const achievement = await tx.achievement.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'published',
             publishedData: snapshot,
@@ -196,7 +199,7 @@ export function createPrismaAchievementStore(prisma: PrismaClient): AchievementS
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -209,19 +212,20 @@ export function createPrismaAchievementStore(prisma: PrismaClient): AchievementS
       });
     },
 
-    async hide(id, actorId, now) {
+    async hide(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.achievement.findUnique({ where: { id } });
         if (!current) return { kind: 'not_found' as const };
+        checkVersion(current.version, version);
         const achievement = await tx.achievement.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'hidden',
             updatedBy: actorId,
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,

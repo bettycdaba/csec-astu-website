@@ -146,8 +146,8 @@ export class DivisionService {
     return adminView(result.division);
   }
 
-  async publish(id: string, actorId: string): Promise<AdminDivisionView> {
-    const result = await this.store.publish(id, actorId, this.clock());
+  async publish(id: string, actorId: string, version: number): Promise<AdminDivisionView> {
+    const result = await this.store.publish(id, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'DIVISION_NOT_FOUND', 'Division not found.');
     }
@@ -164,8 +164,8 @@ export class DivisionService {
     return adminView(result.division);
   }
 
-  async hide(id: string, actorId: string): Promise<AdminDivisionView> {
-    const result = await this.store.hide(id, actorId, this.clock());
+  async hide(id: string, actorId: string, version: number): Promise<AdminDivisionView> {
+    const result = await this.store.hide(id, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'DIVISION_NOT_FOUND', 'Division not found.');
     }
@@ -179,8 +179,11 @@ export class DivisionService {
     return adminView(result.division);
   }
 
-  async delete(id: string, actorId: string): Promise<void> {
-    const result = await this.store.delete(id, actorId);
+  async delete(id: string, actorId: string, version: number): Promise<void> {
+    const result = await this.store.delete(id, actorId, version);
+    if (result.kind === 'published') {
+      throw new AppError(409, 'PUBLISHED_DIVISION_DELETE', 'Hide this division before deleting it.');
+    }
     if (result.kind === 'not_found') {
       throw new AppError(404, 'DIVISION_NOT_FOUND', 'Division not found.');
     }

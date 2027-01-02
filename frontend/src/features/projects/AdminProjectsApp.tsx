@@ -154,14 +154,14 @@ function ProjectList({ onAuthExpired }: Pick<Props, 'onAuthExpired'>) {
           setError('Hide this project before deleting it.');
           return;
         }
-        if (!window.confirm(`Delete "${project.title}"? This cannot be undone.`)) return;
-        await deleteAdminProject(project.id);
+        if (!window.confirm(`Delete "${project.title}"? Screenshot and contributor links will be removed. This cannot be undone.`)) return;
+        await deleteAdminProject(project.id, project.version);
         setProjects((items) => items.filter((item) => item.id !== project.id));
       } else {
         const updated =
           action === 'publish'
-            ? await publishAdminProject(project.id, project.outcomes_verified)
-            : await hideAdminProject(project.id);
+            ? await publishAdminProject(project.id, project.outcomes_verified, project.version)
+            : await hideAdminProject(project.id, project.version);
         setProjects((items) =>
           items.map((item) => (item.id === updated.id ? updated : item)),
         );
@@ -617,7 +617,7 @@ function ProjectEditor({
       );
       let finalRecord = saved;
       if (publishAfterSave) {
-        finalRecord = await publishAdminProject(saved.id, outcomesVerified);
+        finalRecord = await publishAdminProject(saved.id, outcomesVerified, saved.version);
         setRecord(finalRecord);
         setForm(formFromProject(finalRecord));
         setNotice(

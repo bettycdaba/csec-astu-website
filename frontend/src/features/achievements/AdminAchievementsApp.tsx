@@ -138,8 +138,8 @@ function AchievementList({ onAuthExpired }: Pick<Props, 'onAuthExpired'>) {
     try {
       const updated =
         action === 'publish'
-          ? await publishAdminAchievement(achievement.id)
-          : await hideAdminAchievement(achievement.id);
+          ? await publishAdminAchievement(achievement.id, achievement.version)
+          : await hideAdminAchievement(achievement.id, achievement.version);
       setAchievements((items) =>
         items.map((item) => (item.id === updated.id ? updated : item)),
       );
@@ -453,7 +453,7 @@ function AchievementEditor({
       setForm(formFromAchievement(saved));
       let finalAchievement = saved;
       if (publishAfterSave) {
-        finalAchievement = await publishAdminAchievement(saved.id);
+        finalAchievement = await publishAdminAchievement(saved.id, saved.version);
         setRecord(finalAchievement);
         setForm(formFromAchievement(finalAchievement));
         setNotice('Achievement published.');

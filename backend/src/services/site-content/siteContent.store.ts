@@ -1,3 +1,5 @@
+import { validateStatisticPublication } from '../../validators/siteContent.validators.js';
+import { checkVersion, conditionalWriteFailure } from '../../validators/contentLifecycle.validators.js';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type {
   CreateAboutSectionInput,
@@ -92,11 +94,13 @@ export interface SiteContentStore {
     id: string,
     actorId: string,
     now: Date,
+    version: number,
   ): Promise<StatisticLifecycleResult>;
   hideStatistic(
     id: string,
     actorId: string,
     now: Date,
+    version: number,
   ): Promise<StatisticHideResult>;
   listPublicAboutSections(): Promise<SiteContentRecord[]>;
   listAdminAboutSections(): Promise<SiteContentRecord[]>;
@@ -116,11 +120,13 @@ export interface SiteContentStore {
     id: string,
     actorId: string,
     now: Date,
+    version: number,
   ): Promise<AboutSectionLifecycleResult>;
   hideAboutSection(
     id: string,
     actorId: string,
     now: Date,
+    version: number,
   ): Promise<AboutSectionLifecycleResult>;
   listPublicHomeContent(): Promise<SiteContentRecord[]>;
   listAdminHomeContent(): Promise<SiteContentRecord[]>;
@@ -140,11 +146,13 @@ export interface SiteContentStore {
     id: string,
     actorId: string,
     now: Date,
+    version: number,
   ): Promise<HomeContentLifecycleResult>;
   hideHomeContent(
     id: string,
     actorId: string,
     now: Date,
+    version: number,
   ): Promise<HomeContentLifecycleResult>;
 }
 
@@ -316,7 +324,7 @@ export function createPrismaSiteContentStore(
             input.displayOrder ?? displayOrder(currentValue),
         };
         const row = await tx.siteContent.update({
-          where: { id },
+          where: { id, version: input.version },
           data: {
             value,
             isVerified: input.isVerified,
@@ -325,7 +333,7 @@ export function createPrismaSiteContentStore(
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -338,16 +346,17 @@ export function createPrismaSiteContentStore(
       });
     },
 
-    async publishStatistic(id, actorId, now) {
+    async publishStatistic(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.siteContent.findFirst({
           where: { id, isStatistic: true },
         });
         if (!current) return { kind: 'not_found' as const };
-        if (!current.isVerified) return { kind: 'unverified' as const };
+        checkVersion(current.version, version);
+        validateStatisticPublication(current);
         const record = mapRecord(current);
         const row = await tx.siteContent.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'published',
             publishedData: statisticSnapshot(record),
@@ -357,7 +366,7 @@ export function createPrismaSiteContentStore(
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -370,21 +379,22 @@ export function createPrismaSiteContentStore(
       });
     },
 
-    async hideStatistic(id, actorId, now) {
+    async hideStatistic(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.siteContent.findFirst({
           where: { id, isStatistic: true },
         });
         if (!current) return { kind: 'not_found' as const };
+        checkVersion(current.version, version);
         const row = await tx.siteContent.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'hidden',
             updatedBy: actorId,
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -480,14 +490,14 @@ export function createPrismaSiteContentStore(
           display_order: input.displayOrder ?? displayOrder(currentValue),
         };
         const row = await tx.siteContent.update({
-          where: { id },
+          where: { id, version: input.version },
           data: {
             value,
             updatedBy: actorId,
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -500,7 +510,7 @@ export function createPrismaSiteContentStore(
       });
     },
 
-    async publishAboutSection(id, actorId, now) {
+    async publishAboutSection(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.siteContent.findFirst({
           where: {
@@ -510,9 +520,10 @@ export function createPrismaSiteContentStore(
           },
         });
         if (!current) return { kind: 'not_found' as const };
+        checkVersion(current.version, version);
         const section = mapRecord(current);
         const row = await tx.siteContent.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'published',
             publishedData: aboutSectionSnapshot(section),
@@ -522,7 +533,7 @@ export function createPrismaSiteContentStore(
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -535,7 +546,7 @@ export function createPrismaSiteContentStore(
       });
     },
 
-    async hideAboutSection(id, actorId, now) {
+    async hideAboutSection(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.siteContent.findFirst({
           where: {
@@ -545,15 +556,16 @@ export function createPrismaSiteContentStore(
           },
         });
         if (!current) return { kind: 'not_found' as const };
+        checkVersion(current.version, version);
         const row = await tx.siteContent.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'hidden',
             updatedBy: actorId,
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -665,14 +677,14 @@ export function createPrismaSiteContentStore(
           };
         }
         const row = await tx.siteContent.update({
-          where: { id },
+          where: { id, version: input.version },
           data: {
             value,
             updatedBy: actorId,
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -685,7 +697,7 @@ export function createPrismaSiteContentStore(
       });
     },
 
-    async publishHomeContent(id, actorId, now) {
+    async publishHomeContent(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.siteContent.findFirst({
           where: {
@@ -695,9 +707,10 @@ export function createPrismaSiteContentStore(
           },
         });
         if (!current) return { kind: 'not_found' as const };
+        checkVersion(current.version, version);
         const content = mapRecord(current);
         const row = await tx.siteContent.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'published',
             publishedData: homeContentSnapshot(content),
@@ -707,7 +720,7 @@ export function createPrismaSiteContentStore(
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -720,7 +733,7 @@ export function createPrismaSiteContentStore(
       });
     },
 
-    async hideHomeContent(id, actorId, now) {
+    async hideHomeContent(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.siteContent.findFirst({
           where: {
@@ -730,15 +743,16 @@ export function createPrismaSiteContentStore(
           },
         });
         if (!current) return { kind: 'not_found' as const };
+        checkVersion(current.version, version);
         const row = await tx.siteContent.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'hidden',
             updatedBy: actorId,
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,

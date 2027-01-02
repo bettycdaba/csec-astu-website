@@ -1,3 +1,4 @@
+import { checkVersion } from '../src/validators/contentLifecycle.validators.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { describe, it } from 'node:test';
@@ -124,9 +125,10 @@ class InMemoryAchievementStore implements AchievementStore {
     return { kind: 'updated', achievement };
   }
 
-  async publish(id, _actorId, now): Promise<AchievementLifecycleResult | { kind: 'unverified' }> {
+  async publish(id, _actorId, now, version: number): Promise<AchievementLifecycleResult | { kind: 'unverified' }> {
     const current = this.achievements.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     if (!current.isVerified) return { kind: 'unverified' };
     const achievement: AchievementRecord = {
       ...current,
@@ -147,9 +149,10 @@ class InMemoryAchievementStore implements AchievementStore {
     return { kind: 'updated', achievement };
   }
 
-  async hide(id, _actorId, now): Promise<AchievementLifecycleResult> {
+  async hide(id, _actorId, now, version: number): Promise<AchievementLifecycleResult> {
     const current = this.achievements.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const achievement: AchievementRecord = {
       ...current,
       status: 'hidden',
@@ -205,8 +208,8 @@ describe('Phase 4 achievement publishing service', () => {
       }),
     );
     const service = new AchievementService(store);
-    await service.publish('1d5ef7e5-51df-4f78-ae60-bfd76b0e6baf', actorId);
-    await service.publish(achievementId, actorId);
+    await service.publish('1d5ef7e5-51df-4f78-ae60-bfd76b0e6baf', actorId, 1);
+    await service.publish(achievementId, actorId, 1);
     await service.update(
       achievementId,
       { version: 2, title: 'Unpublished achievement edit' },
@@ -239,7 +242,7 @@ describe('Phase 4 achievement publishing service', () => {
         error instanceof AppError && error.code === 'STALE_ACHIEVEMENT',
     );
     await assert.rejects(
-      service.publish(achievementId, actorId),
+      service.publish(achievementId, actorId, 1),
       (error: unknown) =>
         error instanceof AppError &&
         error.code === 'UNVERIFIED_ACHIEVEMENT' &&
@@ -250,14 +253,14 @@ describe('Phase 4 achievement publishing service', () => {
       { version: 1, isVerified: true },
       actorId,
     );
-    await service.publish(achievementId, actorId);
+    await service.publish(achievementId, actorId, 2);
     await assert.rejects(
       service.update(achievementId, { version: 3, isVerified: false }, actorId),
       (error: unknown) =>
         error instanceof AppError &&
         error.code === 'PUBLISHED_ACHIEVEMENT_REQUIRES_VERIFICATION',
     );
-    await service.hide(achievementId, actorId);
+    await service.hide(achievementId, actorId, 3);
     const updated = await service.update(
       achievementId,
       { version: 4, isVerified: false },
@@ -383,7 +386,9 @@ describe('Phase 4 achievement API route protection', () => {
         `${baseUrl}/admin/${created.achievement.id}/publish`,
         {
           method: 'POST',
+          body: JSON.stringify({ version: 1 }),
           headers: {
+            'Content-Type': 'application/json',
             Origin: 'http://localhost:5173',
             'X-Test-Role': 'content_admin',
             'X-CSRF-Token': 'achievement-csrf-token',

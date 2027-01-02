@@ -1,3 +1,4 @@
+import { checkVersion, conditionalWriteFailure } from '../../validators/contentLifecycle.validators.js';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type {
   CreateDivisionInput,
@@ -50,7 +51,7 @@ export type DivisionPublishResult =
   DivisionLifecycleResult | { kind: 'duplicate_identity' };
 
 export type DivisionDeleteResult =
-  { kind: 'deleted' } | { kind: 'not_found' } | { kind: 'cannot_delete' };
+  { kind: 'deleted' } | { kind: 'published' } | { kind: 'not_found' } | { kind: 'cannot_delete' };
 
 export interface DivisionStore {
   listPublic(): Promise<DivisionRecord[]>;
@@ -72,13 +73,15 @@ export interface DivisionStore {
     id: string,
     actorId: string,
     now: Date,
+    version: number,
   ): Promise<DivisionPublishResult>;
   hide(
     id: string,
     actorId: string,
     now: Date,
+    version: number,
   ): Promise<DivisionLifecycleResult>;
-  delete(id: string, actorId: string): Promise<DivisionDeleteResult>;
+  delete(id: string, actorId: string, version: number): Promise<DivisionDeleteResult>;
 }
 
 const divisionInclude = {
@@ -414,7 +417,7 @@ export function createPrismaDivisionStore(prisma: PrismaClient): DivisionStore {
           }
 
           await tx.division.update({
-            where: { id },
+            where: { id, version: input.version },
             data: {
               name: input.name,
               slug: input.slug,
@@ -427,7 +430,7 @@ export function createPrismaDivisionStore(prisma: PrismaClient): DivisionStore {
               updatedAt: now,
               version: { increment: 1 },
             },
-          });
+          }).catch(conditionalWriteFailure);
           if (input.mediaIds !== undefined) {
             await replaceMedia(tx, id, input.mediaIds);
           }
@@ -457,7 +460,7 @@ export function createPrismaDivisionStore(prisma: PrismaClient): DivisionStore {
       }
     },
 
-    async publish(id, actorId, now) {
+    async publish(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.division.findUnique({
           where: { id },
@@ -466,6 +469,7 @@ export function createPrismaDivisionStore(prisma: PrismaClient): DivisionStore {
         if (!current) {
           return { kind: 'not_found' as const };
         }
+        checkVersion(current.version, version);
         if (await hasPublishedSlugConflict(tx, current.slug, id)) {
           return { kind: 'duplicate_identity' as const };
         }
@@ -480,7 +484,7 @@ export function createPrismaDivisionStore(prisma: PrismaClient): DivisionStore {
           mediaIds: current.divisionMedia.map((item) => item.mediaId),
         };
         await tx.division.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'published',
             publishedData: snapshot,
@@ -490,7 +494,7 @@ export function createPrismaDivisionStore(prisma: PrismaClient): DivisionStore {
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -507,21 +511,22 @@ export function createPrismaDivisionStore(prisma: PrismaClient): DivisionStore {
       });
     },
 
-    async hide(id, actorId, now) {
+    async hide(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.division.findUnique({ where: { id } });
         if (!current) {
           return { kind: 'not_found' as const };
         }
+        checkVersion(current.version, version);
         await tx.division.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'hidden',
             updatedBy: actorId,
             updatedAt: now,
             version: { increment: 1 },
           },
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -538,7 +543,7 @@ export function createPrismaDivisionStore(prisma: PrismaClient): DivisionStore {
       });
     },
 
-    async delete(id, actorId) {
+    async delete(id, actorId, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.division.findUnique({
           where: { id },
@@ -547,6 +552,8 @@ export function createPrismaDivisionStore(prisma: PrismaClient): DivisionStore {
         if (!current) {
           return { kind: 'not_found' as const };
         }
+        checkVersion(current.version, version);
+        if (current.status === 'published') return { kind: 'published' as const };
         if (current._count.projects > 0) {
           return { kind: 'cannot_delete' as const };
         }
@@ -569,7 +576,7 @@ export function createPrismaDivisionStore(prisma: PrismaClient): DivisionStore {
         if (hasPublishedProjectSnapshot) {
           return { kind: 'cannot_delete' as const };
         }
-        await tx.division.delete({ where: { id } });
+        await tx.division.delete({ where: { id, version, status: { in: ['draft', 'hidden'] } } }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,

@@ -1,3 +1,5 @@
+import { checkVersion } from '../../validators/contentLifecycle.validators.js';
+import { publishedEventSchema } from '../../validators/event.validators.js';
 import type { CreateEventInput, UpdateEventInput } from '../../validators/event.validators.js';
 import { AppError } from '../../utils/errors.js';
 import type {
@@ -20,39 +22,15 @@ function mediaView(event: EventRecord): EventMediaView | null {
   };
 }
 
-function publicView(event: EventRecord): PublicEventView {
-  const snapshot = event.status === 'published' ? event.publishedData : null;
-
+function publicView(event: EventRecord): PublicEventView | null {
+  if (event.status !== 'published') return null;
+  const parsed = publishedEventSchema.safeParse(event.publishedData);
+  if (!parsed.success) return null;
+  const { imageId, ...snapshot } = parsed.data;
   return {
     id: event.id,
-    title: typeof snapshot?.title === 'string' ? snapshot.title : event.title,
-    slug: typeof snapshot?.slug === 'string' ? snapshot.slug : event.slug,
-    description:
-      typeof snapshot?.description === 'string' ? snapshot.description : event.description,
-    startsAt: typeof snapshot?.startsAt === 'string'
-      ? snapshot.startsAt
-      : event.startsAt.toISOString(),
-    endsAt: typeof snapshot?.endsAt === 'string'
-      ? snapshot.endsAt
-      : event.endsAt.toISOString(),
-    location: typeof snapshot?.location === 'string' ? snapshot.location : event.location,
-    eventStatus:
-      snapshot?.eventStatus === 'scheduled' ||
-      snapshot?.eventStatus === 'postponed' ||
-      snapshot?.eventStatus === 'cancelled' ||
-      snapshot?.eventStatus === 'completed'
-        ? snapshot.eventStatus
-        : event.eventStatus,
-    externalUrl: typeof snapshot?.externalUrl === 'string'
-      ? snapshot.externalUrl
-      : snapshot?.externalUrl === null
-        ? null
-        : event.externalUrl,
-    image: mediaView(event),
-    isFeatured:
-      typeof snapshot?.isFeatured === 'boolean' ? snapshot.isFeatured : event.isFeatured,
-    displayOrder:
-      typeof snapshot?.displayOrder === 'number' ? snapshot.displayOrder : event.displayOrder,
+    ...snapshot,
+    image: imageId && event.image?.id === imageId ? mediaView(event) : null,
   };
 }
 
@@ -89,12 +67,13 @@ export class EventService {
 
   async listPublic(): Promise<PublicEventView[]> {
     const events = await this.store.listPublic();
-    return events.map(publicView);
+    return events.map(publicView).filter((event) => event !== null);
   }
 
   async getPublicBySlug(slug: string): Promise<PublicEventView | null> {
     const event = await this.store.getPublicBySlug(slug);
-    return event ? publicView(event) : null;
+    const view = event ? publicView(event) : null;
+    return view?.slug === slug ? view : null;
   }
 
   async listAdmin(): Promise<AdminEventView[]> {
@@ -133,6 +112,7 @@ export class EventService {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found.');
     }
 
+    checkVersion(current.version, input.version);
     const startsAt = input.startsAt ? new Date(input.startsAt) : current.startsAt;
     const endsAt = input.endsAt ? new Date(input.endsAt) : current.endsAt;
     if (endsAt.getTime() < startsAt.getTime()) {
@@ -166,8 +146,8 @@ export class EventService {
     return adminView(result.event);
   }
 
-  async publish(id: string, actorId: string): Promise<AdminEventView> {
-    const result = await this.store.publish(id, actorId, this.clock());
+  async publish(id: string, actorId: string, version: number): Promise<AdminEventView> {
+    const result = await this.store.publish(id, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found.');
     }
@@ -177,8 +157,8 @@ export class EventService {
     return adminView(result.event);
   }
 
-  async hide(id: string, actorId: string): Promise<AdminEventView> {
-    const result = await this.store.hide(id, actorId, this.clock());
+  async hide(id: string, actorId: string, version: number): Promise<AdminEventView> {
+    const result = await this.store.hide(id, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found.');
     }
@@ -188,8 +168,8 @@ export class EventService {
     return adminView(result.event);
   }
 
-  async delete(id: string, actorId: string): Promise<void> {
-    const result = await this.store.delete(id, actorId);
+  async delete(id: string, actorId: string, version: number): Promise<void> {
+    const result = await this.store.delete(id, actorId, version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found.');
     }

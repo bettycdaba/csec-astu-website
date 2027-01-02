@@ -1,3 +1,4 @@
+import { expectedVersion } from '../validators/contentLifecycle.validators.js';
 import type { NextFunction, Response } from 'express';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import type { AchievementService } from '../services/achievements/achievement.service.js';
@@ -112,6 +113,7 @@ export function createAchievementsController(achievementService: AchievementServ
         const achievement = await achievementService.publish(
           getUuidParam(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ achievement, published: true });
@@ -128,6 +130,7 @@ export function createAchievementsController(achievementService: AchievementServ
         const achievement = await achievementService.hide(
           getUuidParam(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ achievement, hidden: true });

@@ -1,3 +1,4 @@
+import { checkVersion } from '../../validators/contentLifecycle.validators.js';
 import type {
   CreateTimelineInput,
   UpdateTimelineInput,
@@ -163,21 +164,22 @@ export class TimelineService {
     return adminView(result.entry);
   }
 
-  async publish(id: string, actorId: string): Promise<AdminTimelineView> {
+  async publish(id: string, actorId: string, version: number): Promise<AdminTimelineView> {
     const current = await this.store.getAdminById(id);
     if (!current) {
       throw new AppError(404, 'TIMELINE_ENTRY_NOT_FOUND', 'Timeline entry not found.');
     }
+    checkVersion(current.version, version);
     validateEntryForPublish(current);
-    const result = await this.store.publish(id, actorId, this.clock());
+    const result = await this.store.publish(id, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'TIMELINE_ENTRY_NOT_FOUND', 'Timeline entry not found.');
     }
     return adminView(result.entry);
   }
 
-  async hide(id: string, actorId: string): Promise<AdminTimelineView> {
-    const result = await this.store.hide(id, actorId, this.clock());
+  async hide(id: string, actorId: string, version: number): Promise<AdminTimelineView> {
+    const result = await this.store.hide(id, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'TIMELINE_ENTRY_NOT_FOUND', 'Timeline entry not found.');
     }

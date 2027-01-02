@@ -646,7 +646,7 @@ function EventEditor({
     };
   };
 
-  const saveDraft = async (): Promise<AdminEventView | null> => {
+  const saveDraft = async (navigateAfterCreate = true): Promise<AdminEventView | null> => {
     const payload = buildPayload();
     if (!payload) {
       return null;
@@ -676,7 +676,7 @@ function EventEditor({
           ? 'Changes saved as a draft. The public event remains unchanged until you publish these changes.'
           : 'Draft saved.',
       );
-      if (!record) {
+      if (!record && navigateAfterCreate) {
         navigate(`/admin/events/${saved.id}`);
       }
       return saved;
@@ -727,15 +727,16 @@ function EventEditor({
   };
 
   const onPublish = async () => {
-    const saved = await saveDraft();
+    const saved = await saveDraft(false);
     if (!saved) {
       return;
     }
     setBusy('publish');
     setFormError(null);
     try {
-      const published = await publishAdminEvent(saved.id);
+      const published = await publishAdminEvent(saved.id, saved.version);
       setRecord(published);
+      if (!record) navigate(`/admin/events/${published.id}`);
       setForm(setEventForm(published));
       setNotice(
         'Event published. It is now available on the public Events page.',
@@ -757,7 +758,7 @@ function EventEditor({
     setBusy('hide');
     setFormError(null);
     try {
-      const hidden = await hideAdminEvent(record.id);
+      const hidden = await hideAdminEvent(record.id, record.version);
       setRecord(hidden);
       setForm(setEventForm(hidden));
       setNotice('Event hidden from the public website.');
@@ -772,7 +773,7 @@ function EventEditor({
     if (
       !record ||
       !window.confirm(
-        `Permanently delete the ${record.status} event "${record.title}"? Its uploaded image will remain in media storage.`,
+        `Permanently delete the ${record.status} event "${record.title}"? Division links will be removed. Its uploaded image will remain in media storage.`,
       )
     ) {
       return;
@@ -780,7 +781,7 @@ function EventEditor({
     setBusy('delete');
     setFormError(null);
     try {
-      await deleteAdminEvent(record.id);
+      await deleteAdminEvent(record.id, record.version);
       navigate('/admin/events');
     } catch (err) {
       applyError(err, 'Could not delete the event.');
@@ -789,7 +790,7 @@ function EventEditor({
   };
 
   const onPreview = async () => {
-    const saved = await saveDraft();
+    const saved = await saveDraft(false);
     if (saved) {
       navigate(`/admin/events/${saved.id}/preview`);
     }

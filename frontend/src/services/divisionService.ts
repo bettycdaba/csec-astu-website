@@ -185,11 +185,13 @@ export async function updateAdminDivision(
 
 export async function publishAdminDivision(
   id: string,
+  version: number,
 ): Promise<AdminDivisionView> {
   const data = await requestAuthenticatedJson<{
     division: AdminDivisionResponse;
   }>(`/divisions/admin/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
+    body: { version },
     includeCsrf: true,
   });
   return toAdminDivisionView(data.division);
@@ -197,20 +199,22 @@ export async function publishAdminDivision(
 
 export async function hideAdminDivision(
   id: string,
+  version: number,
 ): Promise<AdminDivisionView> {
   const data = await requestAuthenticatedJson<{
     division: AdminDivisionResponse;
   }>(`/divisions/admin/${encodeURIComponent(id)}/hide`, {
     method: 'POST',
+    body: { version },
     includeCsrf: true,
   });
   return toAdminDivisionView(data.division);
 }
 
-export async function deleteAdminDivision(id: string): Promise<void> {
+export async function deleteAdminDivision(id: string, version: number): Promise<void> {
   await requestAuthenticatedJson<{ deleted: boolean }>(
     `/divisions/admin/${encodeURIComponent(id)}`,
-    { method: 'DELETE', includeCsrf: true },
+    { method: 'DELETE', body: { version }, includeCsrf: true },
   );
 }
 

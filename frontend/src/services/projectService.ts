@@ -195,30 +195,31 @@ export async function updateAdminProject(
 export async function publishAdminProject(
   id: string,
   outcomesVerified: boolean,
+  version: number,
 ): Promise<AdminProjectView> {
   const data = await requestAuthenticatedJson<{ project: AdminProjectResponse }>(
     `/projects/admin/${encodeURIComponent(id)}/publish`,
     {
       method: 'POST',
-      body: { outcomesVerified },
+      body: { outcomesVerified, version },
       includeCsrf: true,
     },
   );
   return toAdminProjectView(data.project);
 }
 
-export async function hideAdminProject(id: string): Promise<AdminProjectView> {
+export async function hideAdminProject(id: string, version: number): Promise<AdminProjectView> {
   const data = await requestAuthenticatedJson<{ project: AdminProjectResponse }>(
     `/projects/admin/${encodeURIComponent(id)}/hide`,
-    { method: 'POST', includeCsrf: true },
+    { method: 'POST', body: { version }, includeCsrf: true },
   );
   return toAdminProjectView(data.project);
 }
 
-export async function deleteAdminProject(id: string): Promise<void> {
+export async function deleteAdminProject(id: string, version: number): Promise<void> {
   await requestAuthenticatedJson<{ deleted: boolean }>(
     `/projects/admin/${encodeURIComponent(id)}`,
-    { method: 'DELETE', includeCsrf: true },
+    { method: 'DELETE', body: { version }, includeCsrf: true },
   );
 }
 

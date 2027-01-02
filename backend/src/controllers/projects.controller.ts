@@ -1,3 +1,4 @@
+import { expectedVersion } from '../validators/contentLifecycle.validators.js';
 import type { NextFunction, Response } from 'express';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import type { ProjectService } from '../services/projects/project.service.js';
@@ -132,6 +133,7 @@ export function createProjectsController(projectService: ProjectService) {
           getUuidParam(request),
           body.data,
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ project, published: true });
@@ -148,6 +150,7 @@ export function createProjectsController(projectService: ProjectService) {
         const project = await projectService.hide(
           getUuidParam(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ project, hidden: true });
@@ -161,7 +164,7 @@ export function createProjectsController(projectService: ProjectService) {
         if (!request.auth) {
           throw new AppError(401, 'UNAUTHORIZED', 'Authentication is required.');
         }
-        await projectService.delete(getUuidParam(request), request.auth.user.id);
+        await projectService.delete(getUuidParam(request), request.auth.user.id, expectedVersion(request.body));
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ deleted: true });
       } catch (error) {

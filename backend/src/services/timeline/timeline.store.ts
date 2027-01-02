@@ -1,3 +1,4 @@
+import { checkVersion, conditionalWriteFailure } from '../../validators/contentLifecycle.validators.js';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type {
   CreateTimelineInput,
@@ -47,8 +48,8 @@ export interface TimelineStore {
     actorId: string,
     now: Date,
   ): Promise<TimelineUpdateResult>;
-  publish(id: string, actorId: string, now: Date): Promise<TimelineLifecycleResult>;
-  hide(id: string, actorId: string, now: Date): Promise<TimelineLifecycleResult>;
+  publish(id: string, actorId: string, now: Date, version: number): Promise<TimelineLifecycleResult>;
+  hide(id: string, actorId: string, now: Date, version: number): Promise<TimelineLifecycleResult>;
 }
 
 const mediaSelect = {
@@ -219,7 +220,7 @@ export function createPrismaTimelineStore(prisma: PrismaClient): TimelineStore {
           if (current.version !== input.version) return { kind: 'stale' as const };
           await validateImage(tx, input.imageId);
           const row = await tx.timelineEntry.update({
-            where: { id },
+            where: { id, version: input.version },
             data: {
               year: input.year,
               exactDate: parseDateOnly(input.exactDate),
@@ -232,7 +233,7 @@ export function createPrismaTimelineStore(prisma: PrismaClient): TimelineStore {
               version: { increment: 1 },
             },
             include: timelineInclude,
-          });
+          }).catch(conditionalWriteFailure);
           await tx.auditLog.create({
             data: {
               actorId,
@@ -251,13 +252,14 @@ export function createPrismaTimelineStore(prisma: PrismaClient): TimelineStore {
       }
     },
 
-    async publish(id, actorId, now) {
+    async publish(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.timelineEntry.findUnique({
           where: { id },
           include: timelineInclude,
         });
         if (!current) return { kind: 'not_found' as const };
+        checkVersion(current.version, version);
         const snapshot = {
           year: current.year,
           exactDate: dateOnly(current.exactDate),
@@ -267,7 +269,7 @@ export function createPrismaTimelineStore(prisma: PrismaClient): TimelineStore {
           displayOrder: current.displayOrder,
         };
         const row = await tx.timelineEntry.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'published',
             publishedData: snapshot,
@@ -278,7 +280,7 @@ export function createPrismaTimelineStore(prisma: PrismaClient): TimelineStore {
             version: { increment: 1 },
           },
           include: timelineInclude,
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -291,12 +293,13 @@ export function createPrismaTimelineStore(prisma: PrismaClient): TimelineStore {
       });
     },
 
-    async hide(id, actorId, now) {
+    async hide(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
         const current = await tx.timelineEntry.findUnique({ where: { id } });
         if (!current) return { kind: 'not_found' as const };
+        checkVersion(current.version, version);
         const row = await tx.timelineEntry.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'hidden',
             updatedBy: actorId,
@@ -304,7 +307,7 @@ export function createPrismaTimelineStore(prisma: PrismaClient): TimelineStore {
             version: { increment: 1 },
           },
           include: timelineInclude,
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,

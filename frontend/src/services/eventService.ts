@@ -199,26 +199,26 @@ export async function updateAdminEvent(
   return toAdminEventView(data.event);
 }
 
-export async function publishAdminEvent(id: string): Promise<AdminEventView> {
+export async function publishAdminEvent(id: string, version: number): Promise<AdminEventView> {
   const data = await requestAuthenticatedJson<{ event: AdminEventResponse }>(
     `/events/admin/${encodeURIComponent(id)}/publish`,
-    { method: 'POST', includeCsrf: true },
+    { method: 'POST', body: { version }, includeCsrf: true },
   );
   return toAdminEventView(data.event);
 }
 
-export async function hideAdminEvent(id: string): Promise<AdminEventView> {
+export async function hideAdminEvent(id: string, version: number): Promise<AdminEventView> {
   const data = await requestAuthenticatedJson<{ event: AdminEventResponse }>(
     `/events/admin/${encodeURIComponent(id)}/hide`,
-    { method: 'POST', includeCsrf: true },
+    { method: 'POST', body: { version }, includeCsrf: true },
   );
   return toAdminEventView(data.event);
 }
 
-export async function deleteAdminEvent(id: string): Promise<void> {
+export async function deleteAdminEvent(id: string, version: number): Promise<void> {
   await requestAuthenticatedJson<{ deleted: boolean }>(
     `/events/admin/${encodeURIComponent(id)}`,
-    { method: 'DELETE', includeCsrf: true },
+    { method: 'DELETE', body: { version }, includeCsrf: true },
   );
 }
 

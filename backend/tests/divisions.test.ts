@@ -1,3 +1,4 @@
+import { checkVersion } from '../src/validators/contentLifecycle.validators.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { describe, it } from 'node:test';
@@ -173,9 +174,10 @@ class InMemoryDivisionStore implements DivisionStore {
     return { kind: 'updated', division: updated };
   }
 
-  async publish(id, _actorId, now): Promise<DivisionLifecycleResult> {
+  async publish(id, _actorId, now, version: number): Promise<DivisionLifecycleResult> {
     const current = this.divisions.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const updated: DivisionRecord = {
       ...current,
       status: 'published',
@@ -197,9 +199,10 @@ class InMemoryDivisionStore implements DivisionStore {
     return { kind: 'updated', division: updated };
   }
 
-  async hide(id, _actorId, now): Promise<DivisionLifecycleResult> {
+  async hide(id, _actorId, now, version: number): Promise<DivisionLifecycleResult> {
     const current = this.divisions.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const updated = {
       ...current,
       status: 'hidden' as const,
@@ -210,10 +213,12 @@ class InMemoryDivisionStore implements DivisionStore {
     return { kind: 'updated', division: updated };
   }
 
-  async delete(id, actorId): Promise<DivisionDeleteResult> {
+  async delete(id, actorId, version: number): Promise<DivisionDeleteResult> {
     void actorId;
     const current = this.divisions.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
+    if (current.status === 'published') return { kind: 'published' };
     if (current.projectCount > 0) return { kind: 'cannot_delete' };
     this.divisions.delete(id);
     return { kind: 'deleted' };
@@ -266,7 +271,7 @@ describe('Phase 4 division publishing service', () => {
       }),
     );
     const service = new DivisionService(store);
-    await service.publish(published.id, actorId);
+    await service.publish(published.id, actorId, 1);
     await service.update(
       published.id,
       { version: 2, name: 'Updated current name' },
@@ -297,7 +302,7 @@ describe('Phase 4 division publishing service', () => {
     );
 
     await assert.rejects(
-      service.delete(division.id, actorId),
+      service.delete(division.id, actorId, 1),
       (error: unknown) =>
         error instanceof Error &&
         error.message.includes('projects before deleting'),
@@ -313,7 +318,7 @@ describe('Phase 4 division publishing service', () => {
       4,
     );
     assert.equal(
-      (await service.publish(division.id, actorId)).status,
+      (await service.publish(division.id, actorId, 2)).status,
       'published',
     );
     const published = await service.getPublicBySlug(division.slug);
@@ -322,7 +327,9 @@ describe('Phase 4 division publishing service', () => {
     const current = store.divisions.get(division.id);
     assert.ok(current);
     store.divisions.set(division.id, { ...current, projectCount: 0 });
-    await service.delete(division.id, actorId);
+    await assert.rejects(service.delete(division.id, actorId, 3), { statusCode: 409, code: 'PUBLISHED_DIVISION_DELETE' });
+    await service.hide(division.id, actorId, 3);
+    await service.delete(division.id, actorId, 4);
     assert.equal(await service.getPublicBySlug(division.slug), null);
   });
 
@@ -478,7 +485,9 @@ describe('Phase 4 division API routes', () => {
         `${baseUrl}/admin/${created.division.id}/publish`,
         {
           method: 'POST',
+          body: JSON.stringify({ version: 1 }),
           headers: {
+            'Content-Type': 'application/json',
             Origin: 'http://localhost:5173',
             'X-Test-Role': 'content_admin',
             'X-CSRF-Token': 'division-csrf-token',
@@ -486,6 +495,19 @@ describe('Phase 4 division API routes', () => {
         },
       );
       assert.equal(publishResponse.status, 200);
+      for (const [version, status] of [[undefined, 400], [0, 400], ['1', 400], [1.5, 400], [1, 409]]) {
+        const response = await fetch(`${baseUrl}/admin/${created.division.id}/hide`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'http://localhost:5173',
+            'X-Test-Role': 'content_admin',
+            'X-CSRF-Token': 'division-csrf-token',
+          },
+          body: JSON.stringify({ version }),
+        });
+        assert.equal(response.status, status);
+      }
 
       const publicDivision = await fetch(`${baseUrl}/${created.division.slug}`);
       assert.equal(publicDivision.status, 200);

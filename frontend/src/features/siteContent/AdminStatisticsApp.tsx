@@ -138,9 +138,9 @@ function StatisticList({
     setBusyId(statistic.id);
     try {
       if (action === 'publish') {
-        await publishAdminStatistic(statistic.id);
+        await publishAdminStatistic(statistic.id, statistic.version);
       } else {
-        await hideAdminStatistic(statistic.id);
+        await hideAdminStatistic(statistic.id, statistic.version);
       }
       setStatistics(await listAdminStatistics());
     } catch (caught) {
@@ -178,6 +178,7 @@ function StatisticList({
       {error && (
         <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <p>{error}</p>
+          <FieldError field="asOf" errors={fieldErrors} />
           <FieldError field="isVerified" errors={fieldErrors} />
           <FieldError field="key" errors={fieldErrors} />
         </div>
@@ -388,7 +389,7 @@ function StatisticEditor({
     setForm((current) => ({ ...current, [key]: value }));
   }
 
-  function buildInput(): AdminStatisticInput | null {
+  function buildInput(publishing: boolean): AdminStatisticInput | null {
     const errors: Record<string, string[]> = {};
     if (!form.key.trim() && mode === 'new') errors.key = ['Key is required.'];
     if (!form.label.trim()) errors.label = ['Label is required.'];
@@ -401,6 +402,8 @@ function StatisticEditor({
     ) {
       errors.asOf = ['Enter a valid date or leave this field blank.'];
     }
+    if (publishing && !form.asOf) errors.asOf = ['Enter an as-of date before publishing.'];
+    if (publishing && !form.isVerified) errors.isVerified = ['Verify the statistic before publishing.'];
     const order = Number(form.displayOrder);
     if (!Number.isInteger(order) || order < 0 || order > 10000) {
       errors.displayOrder = ['Enter a whole number from 0 through 10000.'];
@@ -426,7 +429,7 @@ function StatisticEditor({
   async function save(publishAfterSave: boolean, previewAfterSave = false) {
     setError(null);
     setFieldErrors({});
-    const input = buildInput();
+    const input = buildInput(publishAfterSave);
     if (!input) return;
     setSaving(true);
     try {
@@ -436,14 +439,12 @@ function StatisticEditor({
       setRecord(saved);
       setForm(formFromStatistic(saved));
       if (publishAfterSave) {
-        await publishAdminStatistic(saved.id);
+        setRecord(await publishAdminStatistic(saved.id, saved.version));
       }
       if (previewAfterSave) {
         navigate(`/admin/statistics/${saved.id}/preview`);
       } else if (mode === 'new') {
         navigate(`/admin/statistics/${saved.id}`);
-      } else {
-        setRecord(await getAdminStatistic(saved.id));
       }
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
@@ -538,7 +539,7 @@ function StatisticEditor({
           <FieldError field="figure" errors={fieldErrors} />
         </label>
         <label className="grid gap-2 text-sm font-semibold text-slate-700">
-          As-of date (optional)
+          As-of date (required to publish)
           <input
             type="date"
             value={form.asOf}

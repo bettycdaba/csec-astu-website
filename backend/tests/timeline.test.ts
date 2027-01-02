@@ -1,3 +1,4 @@
+import { checkVersion } from '../src/validators/contentLifecycle.validators.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { describe, it } from 'node:test';
@@ -137,9 +138,10 @@ class InMemoryTimelineStore implements TimelineStore {
     return { kind: 'updated', entry };
   }
 
-  async publish(id, _actorId, now): Promise<TimelineLifecycleResult> {
+  async publish(id, _actorId, now, version: number): Promise<TimelineLifecycleResult> {
     const current = this.entries.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const entry: TimelineRecord = {
       ...current,
       status: 'published',
@@ -159,9 +161,10 @@ class InMemoryTimelineStore implements TimelineStore {
     return { kind: 'updated', entry };
   }
 
-  async hide(id, _actorId, now): Promise<TimelineLifecycleResult> {
+  async hide(id, _actorId, now, version: number): Promise<TimelineLifecycleResult> {
     const current = this.entries.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const entry = {
       ...current,
       status: 'hidden' as const,
@@ -218,8 +221,8 @@ describe('Phase 4 timeline publishing service', () => {
       }),
     );
     const service = new TimelineService(store);
-    await service.publish(entryId, actorId);
-    await service.publish('1d5ef7e5-51df-4f78-ae60-bfd76b0e6baf', actorId);
+    await service.publish(entryId, actorId, 1);
+    await service.publish('1d5ef7e5-51df-4f78-ae60-bfd76b0e6baf', actorId, 1);
     await service.update(
       entryId,
       { version: 2, title: 'Unpublished title edit', displayOrder: 0 },
@@ -236,7 +239,7 @@ describe('Phase 4 timeline publishing service', () => {
     assert.equal('version' in (snapshotEntries[0] ?? {}), false);
     assert.equal((await service.getAdminById(entryId)).title, 'Unpublished title edit');
 
-    await service.publish(entryId, actorId);
+    await service.publish(entryId, actorId, 3);
     const republishedEntries = await service.listPublic();
     assert.deepEqual(republishedEntries.map((entry) => entry.title), [
       'Unpublished title edit',
@@ -264,7 +267,7 @@ describe('Phase 4 timeline publishing service', () => {
           'The exact date must fall within the selected year.',
     );
     await assert.rejects(
-      service.publish(entryId, actorId),
+      service.publish(entryId, actorId, 1),
       (error: unknown) =>
         error instanceof AppError &&
         error.code === 'VALIDATION_ERROR' &&

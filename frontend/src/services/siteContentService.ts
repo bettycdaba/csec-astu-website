@@ -233,11 +233,13 @@ export async function updateAdminStatistic(
 
 export async function publishAdminStatistic(
   id: string,
+  version: number,
 ): Promise<AdminStatisticView> {
   const data = await requestAuthenticatedJson<{
     statistic: AdminStatisticResponse;
   }>(`/site-content/statistics/admin/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
+    body: { version },
     includeCsrf: true,
   });
   return toAdminStatisticView(data.statistic);
@@ -245,11 +247,13 @@ export async function publishAdminStatistic(
 
 export async function hideAdminStatistic(
   id: string,
+  version: number,
 ): Promise<AdminStatisticView> {
   const data = await requestAuthenticatedJson<{
     statistic: AdminStatisticResponse;
   }>(`/site-content/statistics/admin/${encodeURIComponent(id)}/hide`, {
     method: 'POST',
+    body: { version },
     includeCsrf: true,
   });
   return toAdminStatisticView(data.statistic);
@@ -305,11 +309,13 @@ export async function updateAdminAboutSection(
 
 export async function publishAdminAboutSection(
   id: string,
+  version: number,
 ): Promise<AdminAboutSectionView> {
   const data = await requestAuthenticatedJson<{
     section: AdminAboutSectionResponse;
   }>(`/site-content/about/admin/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
+    body: { version },
     includeCsrf: true,
   });
   return toAdminAboutSectionView(data.section);
@@ -317,11 +323,13 @@ export async function publishAdminAboutSection(
 
 export async function hideAdminAboutSection(
   id: string,
+  version: number,
 ): Promise<AdminAboutSectionView> {
   const data = await requestAuthenticatedJson<{
     section: AdminAboutSectionResponse;
   }>(`/site-content/about/admin/${encodeURIComponent(id)}/hide`, {
     method: 'POST',
+    body: { version },
     includeCsrf: true,
   });
   return toAdminAboutSectionView(data.section);
@@ -373,11 +381,13 @@ export async function updateAdminHomeContent(
 
 export async function publishAdminHomeContent(
   id: string,
+  version: number,
 ): Promise<AdminHomeContentView> {
   const data = await requestAuthenticatedJson<{
     content: AdminHomeContentResponse;
   }>(`/site-content/home/admin/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
+    body: { version },
     includeCsrf: true,
   });
   return toAdminHomeContentView(data.content);
@@ -385,11 +395,13 @@ export async function publishAdminHomeContent(
 
 export async function hideAdminHomeContent(
   id: string,
+  version: number,
 ): Promise<AdminHomeContentView> {
   const data = await requestAuthenticatedJson<{
     content: AdminHomeContentResponse;
   }>(`/site-content/home/admin/${encodeURIComponent(id)}/hide`, {
     method: 'POST',
+    body: { version },
     includeCsrf: true,
   });
   return toAdminHomeContentView(data.content);

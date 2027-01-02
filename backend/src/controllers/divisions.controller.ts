@@ -1,3 +1,4 @@
+import { expectedVersion } from '../validators/contentLifecycle.validators.js';
 import type { NextFunction, Response } from 'express';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import type { DivisionService } from '../services/divisions/division.service.js';
@@ -183,6 +184,7 @@ export function createDivisionsController(divisionService: DivisionService) {
         const division = await divisionService.publish(
           getUuidParam(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ division, published: true });
@@ -207,6 +209,7 @@ export function createDivisionsController(divisionService: DivisionService) {
         const division = await divisionService.hide(
           getUuidParam(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ division, hidden: true });
@@ -231,6 +234,7 @@ export function createDivisionsController(divisionService: DivisionService) {
         await divisionService.delete(
           getUuidParam(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ deleted: true });

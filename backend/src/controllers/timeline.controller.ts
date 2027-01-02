@@ -1,3 +1,4 @@
+import { expectedVersion } from '../validators/contentLifecycle.validators.js';
 import type { NextFunction, Response } from 'express';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import type { TimelineService } from '../services/timeline/timeline.service.js';
@@ -109,6 +110,7 @@ export function createTimelineController(timelineService: TimelineService) {
         const entry = await timelineService.publish(
           getUuidParam(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ entry, published: true });
@@ -125,6 +127,7 @@ export function createTimelineController(timelineService: TimelineService) {
         const entry = await timelineService.hide(
           getUuidParam(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ entry, hidden: true });

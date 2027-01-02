@@ -200,8 +200,9 @@ export class ProjectService {
     id: string,
     input: PublishProjectInput,
     actorId: string,
+    version: number,
   ): Promise<AdminProjectView> {
-    const result = await this.store.publish(id, input, actorId, this.clock());
+    const result = await this.store.publish(id, input, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found.');
     }
@@ -211,8 +212,8 @@ export class ProjectService {
     return adminView(result.project);
   }
 
-  async hide(id: string, actorId: string): Promise<AdminProjectView> {
-    const result = await this.store.hide(id, actorId, this.clock());
+  async hide(id: string, actorId: string, version: number): Promise<AdminProjectView> {
+    const result = await this.store.hide(id, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found.');
     }
@@ -222,8 +223,8 @@ export class ProjectService {
     return adminView(result.project);
   }
 
-  async delete(id: string, actorId: string): Promise<void> {
-    const result = await this.store.delete(id, actorId);
+  async delete(id: string, actorId: string, version: number): Promise<void> {
+    const result = await this.store.delete(id, actorId, version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found.');
     }

@@ -1,3 +1,5 @@
+import { publicationDate, validateStatisticPublication } from '../../validators/siteContent.validators.js';
+import { checkVersion } from '../../validators/contentLifecycle.validators.js';
 import type {
   CreateStatisticInput,
   UpdateStatisticInput,
@@ -85,13 +87,14 @@ function publicView(record: SiteContentRecord): PublicStatisticView | null {
   const figure = snapshotText(snapshot, 'figure');
   const displayOrder = snapshotDisplayOrder(snapshot);
   if (label === null || figure === null || displayOrder === null) return null;
-  const asOf = snapshot.asOf;
+  const date = publicationDate.safeParse(snapshot.asOf);
+  if (!date.success) return null;
   return {
     id: record.id,
     key: record.key,
     label,
     figure,
-    asOf: typeof asOf === 'string' ? asOf : null,
+    asOf: date.data,
     displayOrder,
   };
 }
@@ -388,13 +391,15 @@ export class SiteContentService {
   async publishStatistic(
     id: string,
     actorId: string,
+    version: number,
   ): Promise<AdminStatisticView> {
     const current = await this.store.getAdminStatistic(id);
     if (!current) {
       throw new AppError(404, 'STATISTIC_NOT_FOUND', 'Statistic not found.');
     }
-    if (!current.isVerified) throw unverifiedStatisticError();
-    const result = await this.store.publishStatistic(id, actorId, this.clock());
+    checkVersion(current.version, version);
+    validateStatisticPublication(current);
+    const result = await this.store.publishStatistic(id, actorId, this.clock(), version);
     switch (result.kind) {
       case 'not_found':
         throw new AppError(404, 'STATISTIC_NOT_FOUND', 'Statistic not found.');
@@ -408,8 +413,9 @@ export class SiteContentService {
   async hideStatistic(
     id: string,
     actorId: string,
+    version: number,
   ): Promise<AdminStatisticView> {
-    const result = await this.store.hideStatistic(id, actorId, this.clock());
+    const result = await this.store.hideStatistic(id, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'STATISTIC_NOT_FOUND', 'Statistic not found.');
     }
@@ -492,16 +498,19 @@ export class SiteContentService {
   async publishAboutSection(
     id: string,
     actorId: string,
+    version: number,
   ): Promise<AdminAboutSectionView> {
     const current = await this.store.getAdminAboutSection(id);
     if (!current) {
       throw new AppError(404, 'ABOUT_SECTION_NOT_FOUND', 'About section not found.');
     }
+    checkVersion(current.version, version);
     validateAboutSectionForPublish(current);
     const result = await this.store.publishAboutSection(
       id,
       actorId,
       this.clock(),
+      version,
     );
     if (result.kind === 'not_found') {
       throw new AppError(404, 'ABOUT_SECTION_NOT_FOUND', 'About section not found.');
@@ -512,11 +521,13 @@ export class SiteContentService {
   async hideAboutSection(
     id: string,
     actorId: string,
+    version: number,
   ): Promise<AdminAboutSectionView> {
     const result = await this.store.hideAboutSection(
       id,
       actorId,
       this.clock(),
+      version,
     );
     if (result.kind === 'not_found') {
       throw new AppError(404, 'ABOUT_SECTION_NOT_FOUND', 'About section not found.');
@@ -600,16 +611,19 @@ export class SiteContentService {
   async publishHomeContent(
     id: string,
     actorId: string,
+    version: number,
   ): Promise<AdminHomeContentView> {
     const current = await this.store.getAdminHomeContent(id);
     if (!current) {
       throw new AppError(404, 'HOME_CONTENT_NOT_FOUND', 'Homepage content not found.');
     }
+    checkVersion(current.version, version);
     validateHomeContentForPublish(current);
     const result = await this.store.publishHomeContent(
       id,
       actorId,
       this.clock(),
+      version,
     );
     if (result.kind === 'not_found') {
       throw new AppError(404, 'HOME_CONTENT_NOT_FOUND', 'Homepage content not found.');
@@ -620,11 +634,13 @@ export class SiteContentService {
   async hideHomeContent(
     id: string,
     actorId: string,
+    version: number,
   ): Promise<AdminHomeContentView> {
     const result = await this.store.hideHomeContent(
       id,
       actorId,
       this.clock(),
+      version,
     );
     if (result.kind === 'not_found') {
       throw new AppError(404, 'HOME_CONTENT_NOT_FOUND', 'Homepage content not found.');

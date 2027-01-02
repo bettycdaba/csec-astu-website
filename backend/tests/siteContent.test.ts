@@ -1,3 +1,4 @@
+import { checkVersion } from '../src/validators/contentLifecycle.validators.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { describe, it } from 'node:test';
@@ -227,9 +228,11 @@ class InMemorySiteContentStore implements SiteContentStore {
     id: string,
     _actorId: string,
     now: Date,
+    version: number,
   ): Promise<StatisticLifecycleResult> {
     const current = this.statistics.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     if (!current.isVerified) return { kind: 'unverified' };
     const statistic: SiteContentRecord = {
       ...current,
@@ -253,9 +256,11 @@ class InMemorySiteContentStore implements SiteContentStore {
     id: string,
     _actorId: string,
     now: Date,
+    version: number,
   ): Promise<StatisticHideResult> {
     const current = this.statistics.get(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const statistic: SiteContentRecord = {
       ...current,
       status: 'hidden',
@@ -342,10 +347,10 @@ class InMemorySiteContentStore implements SiteContentStore {
   async publishAboutSection(
     id,
     _actorId,
-    now,
-  ): Promise<AboutSectionLifecycleResult> {
+    now, version: number): Promise<AboutSectionLifecycleResult> {
     const current = await this.getAdminAboutSection(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const section: SiteContentRecord = {
       ...current,
       status: 'published',
@@ -364,10 +369,10 @@ class InMemorySiteContentStore implements SiteContentStore {
   async hideAboutSection(
     id,
     _actorId,
-    now,
-  ): Promise<AboutSectionLifecycleResult> {
+    now, version: number): Promise<AboutSectionLifecycleResult> {
     const current = await this.getAdminAboutSection(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const section: SiteContentRecord = {
       ...current,
       status: 'hidden',
@@ -465,9 +470,11 @@ class InMemorySiteContentStore implements SiteContentStore {
     id: string,
     _actorId: string,
     now: Date,
+    version: number,
   ): Promise<HomeContentLifecycleResult> {
     const current = await this.getAdminHomeContent(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const publishedData =
       current.key === 'home.hero'
         ? {
@@ -491,9 +498,11 @@ class InMemorySiteContentStore implements SiteContentStore {
     id: string,
     _actorId: string,
     now: Date,
+    version: number,
   ): Promise<HomeContentLifecycleResult> {
     const current = await this.getAdminHomeContent(id);
     if (!current) return { kind: 'not_found' };
+    checkVersion(current.version, version);
     const content: SiteContentRecord = {
       ...current,
       status: 'hidden',
@@ -608,7 +617,7 @@ describe('Phase 4 statistic publishing service', () => {
         id: secondStatisticId,
         key: 'statistic.second',
         value: { label: 'Second', figure: 'Figure 2', display_order: 1 },
-        asOf: null,
+        asOf: new Date('2025-11-01T00:00:00Z'),
       }),
     );
     store.statistics.set(
@@ -628,8 +637,8 @@ describe('Phase 4 statistic publishing service', () => {
       }),
     );
     const service = new SiteContentService(store);
-    await service.publishStatistic(firstStatisticId, actorId);
-    await service.publishStatistic(secondStatisticId, actorId);
+    await service.publishStatistic(firstStatisticId, actorId, 1);
+    await service.publishStatistic(secondStatisticId, actorId, 1);
     await service.updateStatistic(
       firstStatisticId,
       {
@@ -642,7 +651,7 @@ describe('Phase 4 statistic publishing service', () => {
 
     const publicStatistics = await service.listPublicStatistics();
     assert.deepEqual(publicStatistics.map((item) => item.label), ['Second', 'First']);
-    assert.equal(publicStatistics[0]?.asOf, null);
+    assert.equal(publicStatistics[0]?.asOf, '2025-11-01');
     assert.equal(publicStatistics[1]?.asOf, '2025-12-01');
     assert.equal('status' in (publicStatistics[0] ?? {}), false);
     assert.equal((await service.getAdminStatistic(firstStatisticId)).label, 'Draft edit');
@@ -667,7 +676,7 @@ describe('Phase 4 statistic publishing service', () => {
         error instanceof AppError && error.code === 'STALE_STATISTIC',
     );
     await assert.rejects(
-      service.publishStatistic(firstStatisticId, actorId),
+      service.publishStatistic(firstStatisticId, actorId, 1),
       (error: unknown) =>
         error instanceof AppError &&
         error.code === 'UNVERIFIED_STATISTIC' &&
@@ -678,7 +687,7 @@ describe('Phase 4 statistic publishing service', () => {
       { version: 1, isVerified: true },
       actorId,
     );
-    await service.publishStatistic(firstStatisticId, actorId);
+    await service.publishStatistic(firstStatisticId, actorId, 2);
     await assert.rejects(
       service.updateStatistic(
         firstStatisticId,
@@ -689,7 +698,7 @@ describe('Phase 4 statistic publishing service', () => {
         error instanceof AppError &&
         error.code === 'PUBLISHED_STATISTIC_REQUIRES_VERIFICATION',
     );
-    await service.hideStatistic(firstStatisticId, actorId);
+    await service.hideStatistic(firstStatisticId, actorId, 3);
     await service.updateStatistic(
       firstStatisticId,
       { version: 4, isVerified: false },
@@ -730,8 +739,8 @@ describe('Phase 4 About content publishing service', () => {
       }),
     );
     const service = new SiteContentService(store);
-    await service.publishAboutSection(firstStatisticId, actorId);
-    await service.publishAboutSection(secondStatisticId, actorId);
+    await service.publishAboutSection(firstStatisticId, actorId, 1);
+    await service.publishAboutSection(secondStatisticId, actorId, 1);
     await service.updateAboutSection(
       firstStatisticId,
       { version: 2, text: 'Unpublished introduction edit', displayOrder: 0 },
@@ -747,7 +756,7 @@ describe('Phase 4 About content publishing service', () => {
     assert.equal((await service.getAdminAboutSection(firstStatisticId)).text, 'Unpublished introduction edit');
     assert.equal(await service.listAdminAboutSections().then((items) => items.length), 3);
 
-    await service.hideAboutSection(secondStatisticId, actorId);
+    await service.hideAboutSection(secondStatisticId, actorId, 2);
     assert.deepEqual(
       (await service.listPublicAboutSections()).map((section) => section.key),
       ['about.introduction'],
@@ -789,7 +798,7 @@ describe('Phase 4 About content publishing service', () => {
     );
     const service = new SiteContentService(store);
     await assert.rejects(
-      service.publishAboutSection(firstStatisticId, actorId),
+      service.publishAboutSection(firstStatisticId, actorId, 1),
       (error: unknown) =>
         error instanceof AppError &&
         error.code === 'PLACEHOLDER_ABOUT_CONTENT' &&
@@ -809,7 +818,7 @@ describe('Phase 4 homepage content publishing service', () => {
       }),
       actorId,
     );
-    const published = await service.publishHomeContent(created.id, actorId);
+    const published = await service.publishHomeContent(created.id, actorId, 1);
     await service.updateHomeContent(
       created.id,
       {
@@ -833,7 +842,7 @@ describe('Phase 4 homepage content publishing service', () => {
       (await service.getAdminHomeContent(created.id)).introduction,
       'A later draft introduction.',
     );
-    await service.hideHomeContent(created.id, actorId);
+    await service.hideHomeContent(created.id, actorId, 3);
     assert.deepEqual(await service.listPublicHomeContent(), []);
   });
 
@@ -869,7 +878,7 @@ describe('Phase 4 homepage content publishing service', () => {
         error instanceof AppError && error.code === 'STALE_HOME_CONTENT',
     );
     await assert.rejects(
-      service.publishHomeContent(firstStatisticId, actorId),
+      service.publishHomeContent(firstStatisticId, actorId, 1),
       (error: unknown) =>
         error instanceof AppError &&
         error.code === 'VALIDATION_ERROR' &&
@@ -984,7 +993,7 @@ describe('Phase 4 statistic API route protection', () => {
           'X-Test-Role': 'content_admin',
           'X-CSRF-Token': 'statistic-csrf-token',
         },
-        body: JSON.stringify({ ...validStatistic, isVerified: false }),
+        body: JSON.stringify({ ...validStatistic, isVerified: false, asOf: null }),
       });
       assert.equal(createResponse.status, 201);
       const created = (await createResponse.json()) as {
@@ -994,7 +1003,9 @@ describe('Phase 4 statistic API route protection', () => {
         `${baseUrl}/admin/${created.statistic.id}/publish`,
         {
           method: 'POST',
+          body: JSON.stringify({ version: 1 }),
           headers: {
+            'Content-Type': 'application/json',
             Origin: 'http://localhost:5173',
             'X-Test-Role': 'content_admin',
             'X-CSRF-Token': 'statistic-csrf-token',
@@ -1006,6 +1017,7 @@ describe('Phase 4 statistic API route protection', () => {
         fieldErrors: Record<string, string[]>;
       };
       assert.ok(body.fieldErrors.isVerified);
+      assert.ok(body.fieldErrors.asOf);
       assert.deepEqual(await fetch(baseUrl).then((response) => response.json()), {
         statistics: [],
       });
@@ -1039,7 +1051,9 @@ describe('Phase 4 statistic API route protection', () => {
         `${siteContentUrl}/about/admin/${aboutBody.section.id}/publish`,
         {
           method: 'POST',
+          body: JSON.stringify({ version: 1 }),
           headers: {
+            'Content-Type': 'application/json',
             Origin: 'http://localhost:5173',
             'X-Test-Role': 'content_admin',
             'X-CSRF-Token': 'statistic-csrf-token',
@@ -1099,7 +1113,9 @@ describe('Phase 4 statistic API route protection', () => {
         `${homeUrl}/admin/${homeBody.content.id}/publish`,
         {
           method: 'POST',
+          body: JSON.stringify({ version: 1 }),
           headers: {
+            'Content-Type': 'application/json',
             Origin: 'http://localhost:5173',
             'X-Test-Role': 'content_admin',
             'X-CSRF-Token': 'statistic-csrf-token',
@@ -1125,4 +1141,30 @@ describe('Phase 4 statistic API route protection', () => {
       });
     }
   });
+});
+
+it('rejects publication of undated edits without replacing a valid public statistic', async () => {
+  const store = new InMemorySiteContentStore();
+  const service = new SiteContentService(store);
+  store.statistics.set(firstStatisticId, statisticRecord({}));
+  const live = await service.publishStatistic(firstStatisticId, actorId, 1);
+  const before = await service.listPublicStatistics();
+  assert.equal(before.length, 1);
+  await service.updateStatistic(firstStatisticId, {version: live.version, asOf: null}, actorId);
+  await assert.rejects(service.publishStatistic(firstStatisticId, actorId, 3),
+    (error: unknown) => error instanceof AppError && Boolean(error.fieldErrors?.asOf));
+  assert.deepEqual(await service.listPublicStatistics(), before);
+});
+
+it('omits undated or invalid legacy statistic snapshots without changing the records', async () => {
+  const store = new InMemorySiteContentStore();
+  const service = new SiteContentService(store);
+  for (const asOf of [null, '2025-02-30']) {
+    const legacy = statisticRecord({status: 'published', publishedData: {
+      label: 'Label', figure: 'Test', displayOrder: 0, isVerified: true, asOf,
+    }});
+    store.statistics.set(firstStatisticId, legacy);
+    assert.deepEqual(await service.listPublicStatistics(), []);
+    assert.equal(store.statistics.get(firstStatisticId), legacy);
+  }
 });

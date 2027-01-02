@@ -159,8 +159,8 @@ function TimelineList({ onAuthExpired }: Pick<Props, 'onAuthExpired'>) {
     try {
       const updated =
         action === 'publish'
-          ? await publishAdminTimelineEntry(entry.id)
-          : await hideAdminTimelineEntry(entry.id);
+          ? await publishAdminTimelineEntry(entry.id, entry.version)
+          : await hideAdminTimelineEntry(entry.id, entry.version);
       setEntries((items) => items.map((item) => (item.id === updated.id ? updated : item)));
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
@@ -507,7 +507,7 @@ function TimelineEditor({
       setImage(toUploadedImage(saved));
       let finalEntry = saved;
       if (publishAfterSave) {
-        finalEntry = await publishAdminTimelineEntry(saved.id);
+        finalEntry = await publishAdminTimelineEntry(saved.id, saved.version);
         setRecord(finalEntry);
         setForm(formFromEntry(finalEntry));
         setImage(toUploadedImage(finalEntry));

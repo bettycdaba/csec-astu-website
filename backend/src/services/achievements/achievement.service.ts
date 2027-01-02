@@ -1,3 +1,4 @@
+import { checkVersion } from '../../validators/contentLifecycle.validators.js';
 import type {
   CreateAchievementInput,
   UpdateAchievementInput,
@@ -131,13 +132,14 @@ export class AchievementService {
     return adminView(result.achievement);
   }
 
-  async publish(id: string, actorId: string): Promise<AdminAchievementView> {
+  async publish(id: string, actorId: string, version: number): Promise<AdminAchievementView> {
     const current = await this.store.getAdminById(id);
     if (!current) {
       throw new AppError(404, 'ACHIEVEMENT_NOT_FOUND', 'Achievement not found.');
     }
+    checkVersion(current.version, version);
     if (!current.isVerified) throw unverifiedAchievementError();
-    const result = await this.store.publish(id, actorId, this.clock());
+    const result = await this.store.publish(id, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'ACHIEVEMENT_NOT_FOUND', 'Achievement not found.');
     }
@@ -145,8 +147,8 @@ export class AchievementService {
     return adminView(result.achievement);
   }
 
-  async hide(id: string, actorId: string): Promise<AdminAchievementView> {
-    const result = await this.store.hide(id, actorId, this.clock());
+  async hide(id: string, actorId: string, version: number): Promise<AdminAchievementView> {
+    const result = await this.store.hide(id, actorId, this.clock(), version);
     if (result.kind === 'not_found') {
       throw new AppError(404, 'ACHIEVEMENT_NOT_FOUND', 'Achievement not found.');
     }

@@ -1,3 +1,4 @@
+import { checkVersion, conditionalWriteFailure } from '../src/validators/contentLifecycle.validators.js';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
@@ -110,7 +111,7 @@ class InMemoryEventStore implements EventStore {
 
   async getPublicBySlug(slug: string): Promise<EventRecord | null> {
     const event = Array.from(this.events.values()).find(
-      (item) => item.slug === slug && item.status === 'published',
+      (item) => item.publishedData?.slug === slug && item.status === 'published',
     );
     return event ? { ...event } : null;
   }
@@ -125,7 +126,7 @@ class InMemoryEventStore implements EventStore {
   }
 
   async create(input, actorId, now): Promise<EventCreateResult> {
-    if (Array.from(this.events.values()).some((event) => event.slug === input.slug)) {
+    if (Array.from(this.events.values()).some((event) => (event.slug === input.slug || (event.status === 'published' && event.publishedData?.slug === input.slug)))) {
       return { kind: 'duplicate_slug' };
     }
     const event: EventRecord = {
@@ -167,7 +168,7 @@ class InMemoryEventStore implements EventStore {
     if (
       input.slug &&
       Array.from(this.events.values()).some(
-        (event) => event.id !== id && event.slug === input.slug,
+        (event) => event.id !== id && (event.slug === input.slug || (event.status === 'published' && event.publishedData?.slug === input.slug)),
       )
     ) {
       return { kind: 'duplicate_slug' };
@@ -193,11 +194,12 @@ class InMemoryEventStore implements EventStore {
     return { kind: 'updated', event: { ...updated } };
   }
 
-  async publish(id, actorId, now): Promise<EventLifecycleResult> {
+  async publish(id, actorId, now, version: number): Promise<EventLifecycleResult> {
     const current = this.events.get(id);
     if (!current) {
       return { kind: 'not_found' };
     }
+    checkVersion(current.version, version);
     const updated: EventRecord = {
       ...current,
       status: 'published',
@@ -224,11 +226,12 @@ class InMemoryEventStore implements EventStore {
     return { kind: 'updated', event: { ...updated } };
   }
 
-  async hide(id, actorId, now): Promise<EventLifecycleResult> {
+  async hide(id, actorId, now, version: number): Promise<EventLifecycleResult> {
     const current = this.events.get(id);
     if (!current) {
       return { kind: 'not_found' };
     }
+    checkVersion(current.version, version);
     const updated: EventRecord = {
       ...current,
       status: 'hidden',
@@ -240,11 +243,12 @@ class InMemoryEventStore implements EventStore {
     return { kind: 'updated', event: { ...updated } };
   }
 
-  async delete(id): Promise<EventLifecycleResult> {
+  async delete(id, _actorId, version: number): Promise<EventLifecycleResult> {
     const current = this.events.get(id);
     if (!current) {
       return { kind: 'not_found' };
     }
+    checkVersion(current.version, version);
     if (current.status === 'published') {
       return { kind: 'cannot_delete' };
     }
@@ -300,7 +304,9 @@ function eventView(slug: string, startsAt: string, endsAt: string): EventView {
 describe('Phase 3 event persistence service', () => {
   it('returns only published events and excludes admin fields from public views', async () => {
     const store = new InMemoryEventStore();
-    store.seed(eventRecord({ slug: 'published-event', status: 'published' }));
+    const live = eventRecord({ slug: 'published-event' });
+    store.seed(live);
+    await store.publish(live.id, live.createdBy, new Date(), 1);
     store.seed(eventRecord({ id: '1d5ef7e5-51df-4f78-ae60-bfd76b0e6baf', slug: 'draft-event' }));
     store.seed(
       eventRecord({
@@ -344,7 +350,7 @@ describe('Phase 3 event persistence service', () => {
     store.seed(published);
     const service = new EventService(store, () => new Date('2027-01-02T00:00:00.000Z'));
 
-    await service.publish(published.id, published.createdBy);
+    await service.publish(published.id, published.createdBy, 1);
     const editedEvent = await service.update(
       published.id,
       {
@@ -393,9 +399,83 @@ describe('Phase 3 event persistence service', () => {
     await assert.rejects(
       service.delete(
         '1d5ef7e5-51df-4f78-ae60-bfd76b0e6baf',
-        '8c9cb2d4-7f58-4ed6-bd9d-b21a22dcae18',
-      ),
+        '8c9cb2d4-7f58-4ed6-bd9d-b21a22dcae18', 1),
       (error: unknown) => error instanceof Error && error.name === 'AppError',
     );
   });
+});
+
+it('keeps the old URL until republication, reserves both slugs and hides both URLs', async () => {
+  const store = new InMemoryEventStore();
+  const service = new EventService(store);
+  const item = eventRecord({});
+  store.seed(item);
+  const live = await service.publish(item.id, item.createdBy, 1);
+  const draft = await service.update(item.id, {
+    version: live.version, slug: 'updated-event', title: 'Unpublished title',
+  }, item.createdBy);
+  assert.equal((await service.getPublicBySlug(item.slug))?.title, item.title);
+  assert.equal(await service.getPublicBySlug(draft.slug), null);
+  for (const slug of [item.slug, draft.slug]) {
+    await assert.rejects(service.create(createEventSchema.parse({ ...validEvent, slug }), item.createdBy),
+      { statusCode: 409 });
+  }
+  await service.publish(item.id, item.createdBy, 3);
+  assert.equal(await service.getPublicBySlug(item.slug), null);
+  assert.equal((await service.getPublicBySlug(draft.slug))?.title, draft.title);
+  await service.hide(item.id, item.createdBy, 4);
+  assert.equal(await service.getPublicBySlug(draft.slug), null);
+  assert.equal(await service.getPublicBySlug(item.slug), null);
+});
+
+it('never falls back to editable fields for missing or malformed event snapshots', async () => {
+  const store = new InMemoryEventStore();
+  const service = new EventService(store);
+  for (const publishedData of [null, {slug: 'broken', title: 'Incomplete'}]) {
+    store.seed(eventRecord({ status: 'published', slug: 'broken', publishedData }));
+    assert.deepEqual(await service.listPublic(), []);
+    assert.equal(await service.getPublicBySlug('broken'), null);
+  }
+});
+
+it('rejects stale lifecycle actions without changing the winning edit', async () => {
+  const store = new InMemoryEventStore();
+  const item = eventRecord({});
+  store.seed(item);
+  const service = new EventService(store);
+  const results = await Promise.allSettled(['First edit', 'Second edit'].map(title =>
+    service.update(item.id, { version: 1, title }, item.createdBy)));
+  const winners = results.filter(result => result.status === 'fulfilled');
+  assert.equal(winners.length, 1);
+  const loser = results.find(result => result.status === 'rejected');
+  assert.equal(loser?.reason.statusCode, 409);
+  const winner = winners[0].value;
+  assert.equal(winner.version, 2);
+  for (const action of ['publish', 'hide', 'delete'] as const) {
+    await assert.rejects(service[action](item.id, item.createdBy, 1), { statusCode: 409 });
+    await assert.rejects(service[action]('missing', item.createdBy, 1), { statusCode: 404 });
+  }
+  assert.deepEqual(await service.getAdminById(item.id), winner);
+});
+
+it('maps conditional write misses to 409 and propagates unrelated failures', () => {
+  assert.throws(() => conditionalWriteFailure({code: 'P2025'}), { statusCode: 409 });
+  const failure = new Error('Other database failure');
+  assert.throws(() => conditionalWriteFailure(failure), (error) => error === failure);
+});
+
+it('allows the same owner and rejects another draft claiming a published URL', async () => {
+  const store = new InMemoryEventStore();
+  const service = new EventService(store);
+  const item = eventRecord({});
+  const other = eventRecord({ id: '1d5ef7e5-51df-4f78-ae60-bfd76b0e6baf', slug: 'other-event' });
+  store.seed(item);
+  store.seed(other);
+  await service.publish(item.id, item.createdBy, 1);
+  await service.update(item.id, {version: 2, slug: item.slug}, item.createdBy);
+  await service.update(item.id, {version: 3, slug: 'new-slug'}, item.createdBy);
+  await assert.rejects(service.update(other.id, {version: 1, slug: item.slug}, other.createdBy), {statusCode: 409});
+  await service.publish(item.id, item.createdBy, 4);
+  const released = await service.update(other.id, {version: 1, slug: item.slug}, other.createdBy);
+  assert.equal(released.slug, item.slug);
 });

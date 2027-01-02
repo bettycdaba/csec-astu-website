@@ -1,4 +1,7 @@
-import type { PrismaClient } from '@prisma/client';
+import { checkVersion, conditionalWriteFailure } from '../../validators/contentLifecycle.validators.js';
+import { AppError } from '../../utils/errors.js';
+import { publishedEventSchema } from '../../validators/event.validators.js';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { CreateEventInput, UpdateEventInput } from '../../validators/event.validators.js';
 
 export type EventMediaRecord = {
@@ -61,9 +64,9 @@ export interface EventStore {
     actorId: string,
     now: Date,
   ): Promise<EventUpdateResult>;
-  publish(id: string, actorId: string, now: Date): Promise<EventLifecycleResult>;
-  hide(id: string, actorId: string, now: Date): Promise<EventLifecycleResult>;
-  delete(id: string, actorId: string): Promise<EventLifecycleResult>;
+  publish(id: string, actorId: string, now: Date, version: number): Promise<EventLifecycleResult>;
+  hide(id: string, actorId: string, now: Date, version: number): Promise<EventLifecycleResult>;
+  delete(id: string, actorId: string, version: number): Promise<EventLifecycleResult>;
 }
 
 const eventInclude = {
@@ -132,6 +135,7 @@ async function preservePublishedImages(
   prisma: PrismaClient,
   events: EventRecord[],
 ): Promise<EventRecord[]> {
+  events = events.filter((event) => publishedEventSchema.safeParse(event.publishedData).success);
   const imageIds = Array.from(
     new Set(
       events.flatMap((event) => {
@@ -159,6 +163,21 @@ async function preservePublishedImages(
   });
 }
 
+// Serialize reservations across the editable unique column and active JSON snapshot.
+async function lockEventSlugs(tx: Prisma.TransactionClient) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(4516, 23)`;
+}
+
+async function slugTaken(tx: Prisma.TransactionClient, slug: string, owner?: string) {
+  return tx.event.findFirst({
+    where: {
+      ...(owner ? { id: { not: owner } } : {}),
+      OR: [{ slug }, { status: 'published', publishedData: { path: ['slug'], equals: slug } }],
+    },
+    select: { id: true },
+  });
+}
+
 export function createPrismaEventStore(prisma: PrismaClient): EventStore {
   return {
     async listPublic() {
@@ -172,7 +191,7 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
 
     async getPublicBySlug(slug) {
       const row = await prisma.event.findFirst({
-        where: { slug, status: 'published' },
+        where: { status: 'published', publishedData: { path: ['slug'], equals: slug } },
         include: eventInclude,
       });
       if (!row) {
@@ -200,36 +219,40 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
 
     async create(input, actorId, now) {
       try {
-        const row = await prisma.event.create({
-          data: {
-            title: input.title,
-            slug: input.slug,
-            description: input.description,
-            startsAt: new Date(input.startsAt),
-            endsAt: new Date(input.endsAt),
-            location: input.location,
-            eventStatus: input.eventStatus,
-            externalUrl: input.externalUrl ?? null,
-            imageId: input.imageId ?? null,
-            isFeatured: input.isFeatured,
-            displayOrder: input.displayOrder,
-            status: 'draft',
-            createdBy: actorId,
-            updatedBy: actorId,
-            createdAt: now,
-            updatedAt: now,
-          },
-          include: eventInclude,
+        return await prisma.$transaction(async (tx) => {
+          await lockEventSlugs(tx);
+          if (await slugTaken(tx, input.slug)) return { kind: 'duplicate_slug' as const };
+          const row = await tx.event.create({
+            data: {
+              title: input.title,
+              slug: input.slug,
+              description: input.description,
+              startsAt: new Date(input.startsAt),
+              endsAt: new Date(input.endsAt),
+              location: input.location,
+              eventStatus: input.eventStatus,
+              externalUrl: input.externalUrl ?? null,
+              imageId: input.imageId ?? null,
+              isFeatured: input.isFeatured,
+              displayOrder: input.displayOrder,
+              status: 'draft',
+              createdBy: actorId,
+              updatedBy: actorId,
+              createdAt: now,
+              updatedAt: now,
+            },
+            include: eventInclude,
+          });
+          await tx.auditLog.create({
+            data: {
+              actorId,
+              action: 'event.created',
+              entityType: 'event',
+              entityId: row.id,
+            },
+          });
+          return { kind: 'created' as const, event: mapRecord(row) };
         });
-        await prisma.auditLog.create({
-          data: {
-            actorId,
-            action: 'event.created',
-            entityType: 'event',
-            entityId: row.id,
-          },
-        });
-        return { kind: 'created', event: mapRecord(row) };
       } catch (error) {
         if (isDuplicateKey(error)) {
           return { kind: 'duplicate_slug' };
@@ -241,6 +264,7 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
     async update(id, input, actorId, now) {
       try {
         const result = await prisma.$transaction(async (tx) => {
+          if (input.slug) await lockEventSlugs(tx);
           const current = await tx.event.findUnique({
             where: { id },
             include: eventInclude,
@@ -252,8 +276,11 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
             return { kind: 'stale' as const };
           }
 
+          if (input.slug && await slugTaken(tx, input.slug, id)) {
+            return { kind: 'duplicate_slug' as const };
+          }
           const row = await tx.event.update({
-            where: { id },
+            where: { id, version: input.version },
             data: {
               title: input.title,
               slug: input.slug,
@@ -271,7 +298,7 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
               version: { increment: 1 },
             },
             include: eventInclude,
-          });
+          }).catch(conditionalWriteFailure);
           await tx.auditLog.create({
             data: {
               actorId,
@@ -291,8 +318,9 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
       }
     },
 
-    async publish(id, actorId, now) {
+    async publish(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
+        await lockEventSlugs(tx);
         const current = await tx.event.findUnique({
           where: { id },
           include: eventInclude,
@@ -300,7 +328,13 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
         if (!current) {
           return { kind: 'not_found' as const };
         }
+        checkVersion(current.version, version);
 
+        if (await slugTaken(tx, current.slug, id)) {
+          throw new AppError(409, 'EVENT_SLUG_EXISTS', 'This URL is reserved.', {
+            fieldErrors: { slug: ['Choose a unique event slug.'] },
+          });
+        }
         const snapshot = {
           title: current.title,
           slug: current.slug,
@@ -316,7 +350,7 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
         };
 
         const row = await tx.event.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'published',
             publishedData: snapshot,
@@ -327,7 +361,7 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
             version: { increment: 1 },
           },
           include: eventInclude,
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -340,8 +374,9 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
       });
     },
 
-    async hide(id, actorId, now) {
+    async hide(id, actorId, now, version) {
       return prisma.$transaction(async (tx) => {
+        await lockEventSlugs(tx);
         const current = await tx.event.findUnique({
           where: { id },
           include: eventInclude,
@@ -349,8 +384,9 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
         if (!current) {
           return { kind: 'not_found' as const };
         }
+        checkVersion(current.version, version);
         const row = await tx.event.update({
-          where: { id },
+          where: { id, version },
           data: {
             status: 'hidden',
             updatedBy: actorId,
@@ -358,7 +394,7 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
             version: { increment: 1 },
           },
           include: eventInclude,
-        });
+        }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,
@@ -371,8 +407,9 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
       });
     },
 
-    async delete(id, actorId) {
+    async delete(id, actorId, version) {
       return prisma.$transaction(async (tx) => {
+        await lockEventSlugs(tx);
         const current = await tx.event.findUnique({
           where: { id },
           include: eventInclude,
@@ -380,10 +417,11 @@ export function createPrismaEventStore(prisma: PrismaClient): EventStore {
         if (!current) {
           return { kind: 'not_found' as const };
         }
+        checkVersion(current.version, version);
         if (current.status === 'published') {
           return { kind: 'cannot_delete' as const };
         }
-        await tx.event.delete({ where: { id } });
+        await tx.event.delete({ where: { id, version, status: { in: ['draft', 'hidden'] } } }).catch(conditionalWriteFailure);
         await tx.auditLog.create({
           data: {
             actorId,

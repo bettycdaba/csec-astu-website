@@ -151,9 +151,9 @@ function HomeContentList({ onAuthExpired }: Pick<Props, 'onAuthExpired'>) {
     setError(null);
     try {
       if (action === 'publish') {
-        await publishAdminHomeContent(content.id);
+        await publishAdminHomeContent(content.id, content.version);
       } else {
-        await hideAdminHomeContent(content.id);
+        await hideAdminHomeContent(content.id, content.version);
       }
       setContents(await listAdminHomeContent());
     } catch (caught) {
@@ -449,8 +449,9 @@ function HomeContentEditor({
       const saved = record
         ? await updateAdminHomeContent(record.id, input, record.version)
         : await createAdminHomeContent(input);
+      setRecord(saved);
       const result = publishAfterSave
-        ? await publishAdminHomeContent(saved.id)
+        ? await publishAdminHomeContent(saved.id, saved.version)
         : saved;
       setRecord(result);
       setForm(formFromContent(result));
@@ -458,8 +459,6 @@ function HomeContentEditor({
         navigate(`/admin/homepage-content/${result.id}/preview`);
       } else if (mode === 'new') {
         navigate(`/admin/homepage-content/${result.id}`);
-      } else {
-        setRecord(await getAdminHomeContent(result.id));
       }
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {

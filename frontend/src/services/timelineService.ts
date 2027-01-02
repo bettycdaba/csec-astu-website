@@ -133,20 +133,22 @@ export async function updateAdminTimelineEntry(
 
 export async function publishAdminTimelineEntry(
   id: string,
+  version: number,
 ): Promise<AdminTimelineView> {
   const data = await requestAuthenticatedJson<{ entry: AdminTimelineResponse }>(
     `/timeline/admin/${encodeURIComponent(id)}/publish`,
-    { method: 'POST', includeCsrf: true },
+    { method: 'POST', body: { version }, includeCsrf: true },
   );
   return toAdminTimelineView(data.entry);
 }
 
 export async function hideAdminTimelineEntry(
   id: string,
+  version: number,
 ): Promise<AdminTimelineView> {
   const data = await requestAuthenticatedJson<{ entry: AdminTimelineResponse }>(
     `/timeline/admin/${encodeURIComponent(id)}/hide`,
-    { method: 'POST', includeCsrf: true },
+    { method: 'POST', body: { version }, includeCsrf: true },
   );
   return toAdminTimelineView(data.entry);
 }

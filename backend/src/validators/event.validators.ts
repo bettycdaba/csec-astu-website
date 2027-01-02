@@ -134,3 +134,11 @@ export const eventParamSchema = z.object({
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
+
+// Published JSON must be complete. Do not apply draft defaults or read missing fields from the row.
+export const publishedEventSchema = createEventSchema.safeExtend({
+  imageId: eventFields.imageId.unwrap(),
+  externalUrl: eventFields.externalUrl.unwrap(),
+  isFeatured: z.boolean(),
+  displayOrder: z.number().int().min(0).max(10000),
+});

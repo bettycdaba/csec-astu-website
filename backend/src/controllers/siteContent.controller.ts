@@ -1,3 +1,4 @@
+import { expectedVersion } from '../validators/contentLifecycle.validators.js';
 import type { NextFunction, Response } from 'express';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import type { SiteContentService } from '../services/site-content/siteContent.service.js';
@@ -160,6 +161,7 @@ export function createSiteContentController(service: SiteContentService) {
         const section = await service.publishAboutSection(
           getAboutSectionId(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ section, published: true });
@@ -180,6 +182,7 @@ export function createSiteContentController(service: SiteContentService) {
         const section = await service.hideAboutSection(
           getAboutSectionId(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ section, hidden: true });
@@ -295,6 +298,7 @@ export function createSiteContentController(service: SiteContentService) {
         const content = await service.publishHomeContent(
           getHomeContentId(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ content, published: true });
@@ -315,6 +319,7 @@ export function createSiteContentController(service: SiteContentService) {
         const content = await service.hideHomeContent(
           getHomeContentId(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ content, hidden: true });
@@ -430,6 +435,7 @@ export function createSiteContentController(service: SiteContentService) {
         const statistic = await service.publishStatistic(
           getUuidParam(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ statistic, published: true });
@@ -450,6 +456,7 @@ export function createSiteContentController(service: SiteContentService) {
         const statistic = await service.hideStatistic(
           getUuidParam(request),
           request.auth.user.id,
+          expectedVersion(request.body),
         );
         response.setHeader('Cache-Control', 'no-store');
         response.status(200).json({ statistic, hidden: true });
