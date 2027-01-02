@@ -1586,6 +1586,13 @@ Editable page text, statistics, contact details (SiteContent).
 | as_of        | date     | NULL                                    |
 | media_id     | uuid     | FK → media_asset.id, on delete RESTRICT |
 
+For statistics, `value` contains `label`, `figure` and `display_order`; for
+About sections, it contains `text` and `display_order`. Publication snapshots
+preserve the display order. Homepage copy uses the fixed keys `home.hero`
+(`heading`, `introduction`), `home.history` (`summary`) and
+`home.partnership` (`summary`). Their public values come from publication
+snapshots; the homepage section order remains fixed by FR-006.
+
 Plus the common publishable columns.
 
 ### achievement

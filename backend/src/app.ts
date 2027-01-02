@@ -8,6 +8,11 @@ import { createCorsMiddleware, createHelmetMiddleware } from './middleware/secur
 import { createAdminUsersRoutes } from './routes/adminUsers.routes.js';
 import { createAuthRoutes } from './routes/auth.routes.js';
 import { createEventRoutes } from './routes/events.routes.js';
+import { createDivisionRoutes } from './routes/divisions.routes.js';
+import { createProjectRoutes } from './routes/projects.routes.js';
+import { createTimelineRoutes } from './routes/timeline.routes.js';
+import { createAchievementRoutes } from './routes/achievements.routes.js';
+import { createSiteContentRoutes } from './routes/siteContent.routes.js';
 import { createMediaRoutes } from './routes/media.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import { AuthService } from './services/auth/auth.service.js';
@@ -15,6 +20,19 @@ import { createPrismaAuthStore, type AuthStore } from './services/auth/auth.stor
 import { UsersService } from './services/auth/users.service.js';
 import { createPrismaEventStore, type EventStore } from './services/events/event.store.js';
 import { EventService } from './services/events/event.service.js';
+import { createPrismaDivisionStore, type DivisionStore } from './services/divisions/division.store.js';
+import { DivisionService } from './services/divisions/division.service.js';
+import { createPrismaProjectStore, type ProjectStore } from './services/projects/project.store.js';
+import { ProjectService } from './services/projects/project.service.js';
+import { createPrismaTimelineStore, type TimelineStore } from './services/timeline/timeline.store.js';
+import { TimelineService } from './services/timeline/timeline.service.js';
+import { createPrismaAchievementStore, type AchievementStore } from './services/achievements/achievement.store.js';
+import { AchievementService } from './services/achievements/achievement.service.js';
+import {
+  createPrismaSiteContentStore,
+  type SiteContentStore,
+} from './services/site-content/siteContent.store.js';
+import { SiteContentService } from './services/site-content/siteContent.service.js';
 import { CloudinaryService } from './services/media/cloudinary.service.js';
 import { MediaService } from './services/media/media.service.js';
 import { createPrismaMediaStore, type MediaStore } from './services/media/media.store.js';
@@ -24,6 +42,11 @@ export type AppDependencies = {
   config?: AppConfig;
   authStore?: AuthStore;
   eventStore?: EventStore;
+  divisionStore?: DivisionStore;
+  projectStore?: ProjectStore;
+  timelineStore?: TimelineStore;
+  achievementStore?: AchievementStore;
+  siteContentStore?: SiteContentStore;
   mediaStore?: MediaStore;
   cloudinaryService?: CloudinaryService;
   rateLimiter?: LoginRateLimiter;
@@ -34,12 +57,24 @@ export function createApp(deps: AppDependencies = {}) {
   const config = deps.config ?? loadConfig();
   const authStore = deps.authStore ?? createPrismaAuthStore(getPrisma());
   const eventStore = deps.eventStore ?? createPrismaEventStore(getPrisma());
+  const divisionStore = deps.divisionStore ?? createPrismaDivisionStore(getPrisma());
+  const projectStore = deps.projectStore ?? createPrismaProjectStore(getPrisma());
+  const timelineStore = deps.timelineStore ?? createPrismaTimelineStore(getPrisma());
+  const achievementStore =
+    deps.achievementStore ?? createPrismaAchievementStore(getPrisma());
+  const siteContentStore =
+    deps.siteContentStore ?? createPrismaSiteContentStore(getPrisma());
   const mediaStore = deps.mediaStore ?? createPrismaMediaStore(getPrisma());
   const clock = deps.clock ?? (() => new Date());
   const rateLimiter = deps.rateLimiter ?? new LoginRateLimiter(config, () => clock().getTime());
   const authService = new AuthService(authStore, config, clock);
   const usersService = new UsersService(authStore, clock);
   const eventService = new EventService(eventStore, clock);
+  const divisionService = new DivisionService(divisionStore, clock);
+  const projectService = new ProjectService(projectStore, clock);
+  const timelineService = new TimelineService(timelineStore, clock);
+  const achievementService = new AchievementService(achievementStore, clock);
+  const siteContentService = new SiteContentService(siteContentStore, clock);
   const cloudinaryService =
     deps.cloudinaryService ?? new CloudinaryService(config.cloudinary);
   const mediaService = new MediaService(cloudinaryService, mediaStore);
@@ -63,6 +98,17 @@ export function createApp(deps: AppDependencies = {}) {
     createAdminUsersRoutes({ usersService, requireAuth, config }),
   );
   app.use('/api/v1/events', createEventRoutes({ eventService, requireAuth, config }));
+  app.use('/api/v1/divisions', createDivisionRoutes({ divisionService, requireAuth, config }));
+  app.use('/api/v1/projects', createProjectRoutes({ projectService, requireAuth, config }));
+  app.use('/api/v1/timeline', createTimelineRoutes({ timelineService, requireAuth, config }));
+  app.use(
+    '/api/v1/achievements',
+    createAchievementRoutes({ achievementService, requireAuth, config }),
+  );
+  app.use(
+    '/api/v1/site-content',
+    createSiteContentRoutes({ siteContentService, requireAuth, config }),
+  );
   app.use('/api/v1/media', createMediaRoutes({ mediaService, requireAuth, config }));
 
   app.use((_request: Request, _response: Response, next: NextFunction) => {
