@@ -33,7 +33,7 @@ export function createCorsMiddleware(config: AppConfig) {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
+    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Image-Alt-Text'],
     maxAge: 600,
   });
 }

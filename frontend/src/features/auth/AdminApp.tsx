@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from '../../components/Link';
 import { navigate, usePageTitle } from '../../lib/route';
+import AdminEventsApp from './AdminEventsApp';
 import {
   ApiError,
   getCurrentSession,
@@ -11,10 +12,12 @@ import {
 } from '../../services/authService';
 import type { AdminRole, AdminUserView } from '../../types/auth';
 
-type AdminSection = 'dashboard' | 'login' | 'accounts';
+type AdminSection = 'dashboard' | 'login' | 'accounts' | 'events';
 
 type AdminAppProps = {
   section: AdminSection;
+  eventMode?: 'list' | 'new' | 'edit' | 'preview';
+  eventId?: string;
 };
 
 function useSlowNotice(active: boolean, delayMs = 4000): boolean {
@@ -171,9 +174,15 @@ function DashboardView({ user }: { user: AdminUserView }) {
         <section className="rounded-2xl border border-line bg-white p-5">
           <h2 className="font-display text-lg font-semibold text-navy">Content modules</h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            Events, divisions, projects, timeline, site content, and inquiries are planned for
-            Phases 3–5.
+            Event management is available now. Divisions, projects, timeline, site content, and
+            inquiries are planned for later phases.
           </p>
+          <Link
+            href="/admin/events"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-action px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            Manage events
+          </Link>
         </section>
 
         {user.role === 'super_admin' && (
@@ -390,7 +399,7 @@ function AccountsView({
   );
 }
 
-export default function AdminApp({ section }: AdminAppProps) {
+export default function AdminApp({ section, eventMode, eventId }: AdminAppProps) {
   const [user, setUser] = useState<AdminUserView | null>(null);
   const [checking, setChecking] = useState(true);
   const [checkError, setCheckError] = useState<string | null>(null);
@@ -441,6 +450,11 @@ export default function AdminApp({ section }: AdminAppProps) {
       navigate('/admin/login');
     }
   };
+
+  const handleSessionRevoked = useCallback(() => {
+    setUser(null);
+    navigate('/admin/login');
+  }, []);
 
   if (checking) {
     return (
@@ -495,6 +509,7 @@ export default function AdminApp({ section }: AdminAppProps) {
 
   const navItems: Array<{ href: string; label: string; active: boolean }> = [
     { href: '/admin', label: 'Dashboard', active: section === 'dashboard' },
+    { href: '/admin/events', label: 'Events', active: section === 'events' },
     ...(user.role === 'super_admin'
       ? [{ href: '/admin/accounts', label: 'Accounts', active: section === 'accounts' }]
       : []),
@@ -587,10 +602,13 @@ export default function AdminApp({ section }: AdminAppProps) {
           {section === 'accounts' ? (
             <AccountsView
               currentUser={user}
-              onCurrentUserRevoked={() => {
-                setUser(null);
-                navigate('/admin/login');
-              }}
+              onCurrentUserRevoked={handleSessionRevoked}
+            />
+          ) : section === 'events' ? (
+            <AdminEventsApp
+              mode={eventMode ?? 'list'}
+              eventId={eventId}
+              onAuthExpired={handleSessionRevoked}
             />
           ) : (
             <DashboardView user={user} />

@@ -41,9 +41,16 @@ Our session cookie is intentionally set with **`HttpOnly; Secure; SameSite=Lax`*
    *(If locked out later, run `scripts/recovery/reset-password.ts --email "admin@csec-astu.org"`.)*
 5. Back up the database with `pg_dump` before future schema migrations and weekly (NFR-009).
 
+## 2. Image storage — Cloudinary
+
+1. Create a Cloudinary account and retrieve its cloud name, API key, and API secret.
+2. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in Render's environment settings only.
+3. Keep all three values empty in local environments until a Cloudinary account is approved and configured. The API rejects partial configuration and reports uploads as unavailable when no Cloudinary credentials are set.
+4. The API accepts JPEG, PNG, and WebP uploads up to 5 MB. It stores images in Cloudinary, requests 640 px and 1280 px responsive derivatives, and strips metadata from public delivery versions.
+
 ---
 
-## 2. Backend API — Render (Free Web Service)
+## 3. Backend API — Render (Free Web Service)
 
 1. Create a **New → Web Service** connected to your GitHub repository.
 2. Settings:
@@ -56,6 +63,9 @@ Our session cookie is intentionally set with **`HttpOnly; Secure; SameSite=Lax`*
 3. Environment variable **names** to set in Render (set values privately in the Render dashboard):
    - `DATABASE_URL`
    - `DIRECT_URL`
+   - `CLOUDINARY_CLOUD_NAME`
+   - `CLOUDINARY_API_KEY`
+   - `CLOUDINARY_API_SECRET`
    - `PORT` *(Render sets this automatically; optional to override)*
    - `NODE_ENV` *(set to `production`)*
    - `CORS_ALLOWED_ORIGINS` *(exact frontend origin(s), comma-separated, no trailing slash — e.g. `https://csec-astu.org`)*
@@ -72,7 +82,7 @@ Our session cookie is intentionally set with **`HttpOnly; Secure; SameSite=Lax`*
 
 ---
 
-## 3. Frontend — Cloudflare Pages (Free)
+## 4. Frontend — Cloudflare Pages (Free)
 
 1. Create a **Pages** project connected to your GitHub repository.
 2. Build settings:
@@ -89,7 +99,7 @@ Our session cookie is intentionally set with **`HttpOnly; Secure; SameSite=Lax`*
 
 ---
 
-## 4. Post-deploy verification checklist (sign-in & cookies)
+## 5. Post-deploy verification checklist (sign-in & cookies)
 
 Run these checks on the deployed site (using browser DevTools → **Network** and **Application → Cookies**):
 

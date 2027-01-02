@@ -40,6 +40,12 @@ const envSchema = z.object({
     z.coerce.number().int().min(1).max(65535).default(3000),
   ),
   CORS_ALLOWED_ORIGINS: z.preprocess(emptyToUndefined, z.string().optional()),
+  CLOUDINARY_CLOUD_NAME: z.preprocess(
+    emptyToUndefined,
+    z.string().regex(/^[A-Za-z0-9_-]+$/).optional(),
+  ),
+  CLOUDINARY_API_KEY: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  CLOUDINARY_API_SECRET: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   SESSION_COOKIE_NAME: z.preprocess(
     emptyToUndefined,
     z
@@ -72,7 +78,27 @@ const envSchema = z.object({
     emptyToUndefined,
     z.coerce.number().int().min(1).max(1440).default(15),
   ),
+}).superRefine((data, context) => {
+  const cloudinaryValues = [
+    data.CLOUDINARY_CLOUD_NAME,
+    data.CLOUDINARY_API_KEY,
+    data.CLOUDINARY_API_SECRET,
+  ];
+  const configuredCount = cloudinaryValues.filter(Boolean).length;
+  if (configuredCount !== 0 && configuredCount !== cloudinaryValues.length) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Configure all Cloudinary settings together.',
+      path: ['CLOUDINARY_CLOUD_NAME'],
+    });
+  }
 });
+
+export type CloudinaryConfig = {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+};
 
 export type AppConfig = {
   nodeEnv: 'development' | 'test' | 'production';
@@ -87,6 +113,7 @@ export type AppConfig = {
   loginMaxAttempts: number;
   loginWindowMs: number;
   loginLockMs: number;
+  cloudinary?: CloudinaryConfig;
 };
 
 function parseOrigins(raw: string | undefined, isProduction: boolean): string[] {
@@ -120,5 +147,13 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     loginMaxAttempts: data.LOGIN_MAX_ATTEMPTS,
     loginWindowMs: data.LOGIN_WINDOW_MINUTES * 60 * 1000,
     loginLockMs: data.LOGIN_LOCK_MINUTES * 60 * 1000,
+    cloudinary:
+      data.CLOUDINARY_CLOUD_NAME && data.CLOUDINARY_API_KEY && data.CLOUDINARY_API_SECRET
+        ? {
+            cloudName: data.CLOUDINARY_CLOUD_NAME,
+            apiKey: data.CLOUDINARY_API_KEY,
+            apiSecret: data.CLOUDINARY_API_SECRET,
+          }
+        : undefined,
   };
 }
