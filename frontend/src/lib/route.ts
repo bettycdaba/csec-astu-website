@@ -18,6 +18,48 @@ export type Route =
       eventMode: 'list' | 'new' | 'edit' | 'preview';
       eventId?: string;
     }
+  | {
+      page: 'admin';
+      section: 'divisions';
+      divisionMode: 'list' | 'new' | 'edit' | 'preview';
+      divisionId?: string;
+    }
+  | {
+      page: 'admin';
+      section: 'projects';
+      projectMode: 'list' | 'new' | 'edit' | 'preview';
+      projectId?: string;
+    }
+  | {
+      page: 'admin';
+      section: 'timeline';
+      timelineMode: 'list' | 'new' | 'edit' | 'preview';
+      timelineId?: string;
+    }
+  | {
+      page: 'admin';
+      section: 'achievements';
+      achievementMode: 'list' | 'new' | 'edit' | 'preview';
+      achievementId?: string;
+    }
+  | {
+      page: 'admin';
+      section: 'statistics';
+      statisticMode: 'list' | 'new' | 'edit' | 'preview';
+      statisticId?: string;
+    }
+  | {
+      page: 'admin';
+      section: 'about-content';
+      aboutMode: 'list' | 'new' | 'edit' | 'preview';
+      aboutSectionId?: string;
+    }
+  | {
+      page: 'admin';
+      section: 'homepage-content';
+      homeMode: 'list' | 'new' | 'edit' | 'preview';
+      homeContentId?: string;
+    }
   | { page: 'not-found' };
 
 const NAVIGATION_EVENT = 'csec:navigation';
@@ -54,6 +96,27 @@ export function parseRoute(pathname: string): Route {
     if (parts[0] === 'admin' && parts[1] === 'events') {
       return { page: 'admin', section: 'events', eventMode: 'list' };
     }
+    if (parts[0] === 'admin' && parts[1] === 'divisions') {
+      return { page: 'admin', section: 'divisions', divisionMode: 'list' };
+    }
+    if (parts[0] === 'admin' && parts[1] === 'projects') {
+      return { page: 'admin', section: 'projects', projectMode: 'list' };
+    }
+    if (parts[0] === 'admin' && parts[1] === 'timeline') {
+      return { page: 'admin', section: 'timeline', timelineMode: 'list' };
+    }
+    if (parts[0] === 'admin' && parts[1] === 'achievements') {
+      return { page: 'admin', section: 'achievements', achievementMode: 'list' };
+    }
+    if (parts[0] === 'admin' && parts[1] === 'statistics') {
+      return { page: 'admin', section: 'statistics', statisticMode: 'list' };
+    }
+    if (parts[0] === 'admin' && parts[1] === 'about-content') {
+      return { page: 'admin', section: 'about-content', aboutMode: 'list' };
+    }
+    if (parts[0] === 'admin' && parts[1] === 'homepage-content') {
+      return { page: 'admin', section: 'homepage-content', homeMode: 'list' };
+    }
   }
   if (parts[0] === 'admin' && parts[1] === 'events') {
     if (parts.length === 3 && parts[2] === 'new') {
@@ -64,6 +127,157 @@ export function parseRoute(pathname: string): Route {
     }
     if (parts.length === 4 && parts[2] && parts[3] === 'preview') {
       return { page: 'admin', section: 'events', eventMode: 'preview', eventId: parts[2] };
+    }
+  }
+  if (parts[0] === 'admin' && parts[1] === 'divisions') {
+    if (parts.length === 3 && parts[2] === 'new') {
+      return { page: 'admin', section: 'divisions', divisionMode: 'new' };
+    }
+    if (parts.length === 3 && parts[2]) {
+      return {
+        page: 'admin',
+        section: 'divisions',
+        divisionMode: 'edit',
+        divisionId: parts[2],
+      };
+    }
+    if (parts.length === 4 && parts[2] && parts[3] === 'preview') {
+      return {
+        page: 'admin',
+        section: 'divisions',
+        divisionMode: 'preview',
+        divisionId: parts[2],
+      };
+    }
+  }
+  if (parts[0] === 'admin' && parts[1] === 'projects') {
+    if (parts.length === 3 && parts[2] === 'new') {
+      return { page: 'admin', section: 'projects', projectMode: 'new' };
+    }
+    if (parts.length === 3 && parts[2]) {
+      return {
+        page: 'admin',
+        section: 'projects',
+        projectMode: 'edit',
+        projectId: parts[2],
+      };
+    }
+    if (parts.length === 4 && parts[2] && parts[3] === 'preview') {
+      return {
+        page: 'admin',
+        section: 'projects',
+        projectMode: 'preview',
+        projectId: parts[2],
+      };
+    }
+  }
+  if (parts[0] === 'admin' && parts[1] === 'timeline') {
+    if (parts.length === 3 && parts[2] === 'new') {
+      return { page: 'admin', section: 'timeline', timelineMode: 'new' };
+    }
+    if (parts.length === 3 && parts[2]) {
+      return {
+        page: 'admin',
+        section: 'timeline',
+        timelineMode: 'edit',
+        timelineId: parts[2],
+      };
+    }
+    if (parts.length === 4 && parts[2] && parts[3] === 'preview') {
+      return {
+        page: 'admin',
+        section: 'timeline',
+        timelineMode: 'preview',
+        timelineId: parts[2],
+      };
+    }
+  }
+  if (parts[0] === 'admin' && parts[1] === 'achievements') {
+    if (parts.length === 3 && parts[2] === 'new') {
+      return {
+        page: 'admin',
+        section: 'achievements',
+        achievementMode: 'new',
+      };
+    }
+    if (parts.length === 3 && parts[2]) {
+      return {
+        page: 'admin',
+        section: 'achievements',
+        achievementMode: 'edit',
+        achievementId: parts[2],
+      };
+    }
+    if (parts.length === 4 && parts[2] && parts[3] === 'preview') {
+      return {
+        page: 'admin',
+        section: 'achievements',
+        achievementMode: 'preview',
+        achievementId: parts[2],
+      };
+    }
+  }
+  if (parts[0] === 'admin' && parts[1] === 'statistics') {
+    if (parts.length === 3 && parts[2] === 'new') {
+      return { page: 'admin', section: 'statistics', statisticMode: 'new' };
+    }
+    if (parts.length === 3 && parts[2]) {
+      return {
+        page: 'admin',
+        section: 'statistics',
+        statisticMode: 'edit',
+        statisticId: parts[2],
+      };
+    }
+    if (parts.length === 4 && parts[2] && parts[3] === 'preview') {
+      return {
+        page: 'admin',
+        section: 'statistics',
+        statisticMode: 'preview',
+        statisticId: parts[2],
+      };
+    }
+  }
+  if (parts[0] === 'admin' && parts[1] === 'about-content') {
+    if (parts.length === 3 && parts[2] === 'new') {
+      return { page: 'admin', section: 'about-content', aboutMode: 'new' };
+    }
+    if (parts.length === 3 && parts[2]) {
+      return {
+        page: 'admin',
+        section: 'about-content',
+        aboutMode: 'edit',
+        aboutSectionId: parts[2],
+      };
+    }
+    if (parts.length === 4 && parts[2] && parts[3] === 'preview') {
+      return {
+        page: 'admin',
+        section: 'about-content',
+        aboutMode: 'preview',
+        aboutSectionId: parts[2],
+      };
+    }
+  }
+  if (parts[0] === 'admin' && parts[1] === 'homepage-content') {
+    if (parts.length === 3 && parts[2] === 'new') {
+      return { page: 'admin', section: 'homepage-content', homeMode: 'new' };
+    }
+    if (parts.length === 3 && parts[2]) {
+      return {
+        page: 'admin',
+        section: 'homepage-content',
+        homeMode: 'edit',
+        homeContentId: parts[2],
+      };
+    }
+    if (parts.length === 4 && parts[2] && parts[3] === 'preview') {
+      return {
+        page: 'admin',
+        section: 'homepage-content',
+        homeMode: 'preview',
+        homeContentId: parts[2],
+      };
     }
   }
   return { page: 'not-found' };

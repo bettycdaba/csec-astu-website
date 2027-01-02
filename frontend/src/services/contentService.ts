@@ -1,37 +1,33 @@
 import {
-  achievements,
-  divisionMedia,
-  divisions,
-  mediaAssets,
-  projectMedia,
-  projects,
   siteContent,
-  timelineEntries,
 } from '../data/placeholders';
 import type {
   AboutView,
-  AchievementView,
   ContactView,
-  Division,
   DivisionSummary,
   DivisionView,
   EventGroups,
   EventView,
   HomeView,
   JsonValue,
-  MediaAsset,
   PartnerView,
   PartnershipInterest,
   PartnershipOffer,
-  Project,
   ProjectView,
   SiteContent,
-  StatisticView,
-  TimelineView,
 } from '../types/content';
+import {
+  getPublicAboutSections,
+  getPublicHomeContent,
+  getPublicStatistics,
+} from './siteContentService';
 import { getPublicEvent, getPublicEvents } from './eventService';
+import { getPublicDivision, getPublicDivisions } from './divisionService';
+import { getPublicProject, getPublicProjects } from './projectService';
+import { getPublicTimeline } from './timelineService';
+import { getPublicAchievements } from './achievementService';
 
-/** The only data access layer. Replace these reads with the public API later. */
+/** The data access layer; remaining placeholder-backed types are migrated in separate batches. */
 
 const partnerOffers: { interest: PartnershipInterest; key: string }[] = [
   { interest: 'sponsorship', key: 'partner.sponsorship' },
@@ -48,125 +44,6 @@ function readString(value: JsonValue | undefined): string | null {
 
 function publishedByKey(key: string): SiteContent | undefined {
   return siteContent.find((item) => item.key === key && item.status === 'published');
-}
-
-function mediaById(id: string | null): MediaAsset | null {
-  if (!id) {
-    return null;
-  }
-  return mediaAssets.find((item) => item.id === id) ?? null;
-}
-
-function publishedDivisions(): Division[] {
-  return divisions
-    .filter((item) => item.status === 'published')
-    .sort((a, b) => a.display_order - b.display_order || a.name.localeCompare(b.name));
-}
-
-function divisionSummary(division: Division): DivisionSummary {
-  return {
-    id: division.id,
-    name: division.name,
-    slug: division.slug,
-    description: division.description,
-    capabilities: division.capabilities,
-  };
-}
-
-function toProjectView(project: Project): ProjectView {
-  const division = publishedDivisions().find((item) => item.id === project.division_id) ?? null;
-  const screenshots = projectMedia
-    .filter((item) => item.project_id === project.id)
-    .sort((a, b) => a.display_order - b.display_order)
-    .flatMap((item) => {
-      const media = mediaById(item.media_id);
-      return media ? [media] : [];
-    });
-  return {
-    id: project.id,
-    division_id: project.division_id,
-    division: division
-      ? { id: division.id, name: division.name, slug: division.slug }
-      : null,
-    title: project.title,
-    slug: project.slug,
-    summary: project.summary,
-    problem: project.problem,
-    solution: project.solution,
-    process: project.process,
-    outcomes: project.outcomes,
-    technologies: project.technologies,
-    demo_url: project.demo_url,
-    repo_url: project.repo_url,
-    is_featured: project.is_featured,
-    display_order: project.display_order,
-    cover: mediaById(project.cover_id),
-    screenshots,
-  };
-}
-
-function publishedProjects(): ProjectView[] {
-  return projects
-    .filter((item) => item.status === 'published')
-    .sort((a, b) => {
-      if (a.is_featured !== b.is_featured) {
-        return a.is_featured ? -1 : 1;
-      }
-      return a.display_order - b.display_order || a.title.localeCompare(b.title);
-    })
-    .map(toProjectView);
-}
-
-function statistics(): StatisticView[] {
-  return siteContent.flatMap((item) => {
-    if (!item.is_statistic || item.status !== 'published') {
-      return [];
-    }
-    const label = readString(item.value.label);
-    const figure = readString(item.value.figure);
-    if (!label || !figure) {
-      return [];
-    }
-    const isPlaceholder = label.startsWith('[Placeholder]');
-    if (!item.is_verified && !(import.meta.env.DEV && isPlaceholder)) {
-      return [];
-    }
-    return [{ id: item.id, key: item.key, label, figure, as_of: item.as_of, is_placeholder: !item.is_verified }];
-  });
-}
-
-function achievementViews(): AchievementView[] {
-  return achievements
-    .filter(
-      (item) =>
-        item.status === 'published' &&
-        (item.is_verified || (import.meta.env.DEV && item.title.startsWith('[Placeholder]'))),
-    )
-    .sort((a, b) => a.display_order - b.display_order)
-    .slice(0, 3)
-    .map((item) => ({
-      id: item.id,
-      title: item.title,
-      description: item.description,
-      year: item.year,
-      evidence: item.evidence,
-      is_placeholder: !item.is_verified,
-    }));
-}
-
-function timeline(): TimelineView[] {
-  return timelineEntries
-    .filter((item) => item.status === 'published')
-    .sort((a, b) => a.display_order - b.display_order)
-    .map((item) => ({
-      id: item.id,
-      year: item.year,
-      exact_date: item.exact_date,
-      title: item.title,
-      description: item.description,
-      image: mediaById(item.image_id),
-      display_order: item.display_order,
-    }));
 }
 
 function textContent(key: string, field: string): string | null {
@@ -207,7 +84,24 @@ function socialLinks(value: JsonValue | undefined): { label: string; url: string
 }
 
 export async function getHome(): Promise<HomeView> {
-  const grouped = await getPublicEvents();
+  const [
+    grouped,
+    divisionsFromApi,
+    projectsFromApi,
+    achievementsFromApi,
+    statisticsFromApi,
+    homeContent,
+  ] = await Promise.all([
+    getPublicEvents(),
+    getPublicDivisions(),
+    getPublicProjects(),
+    getPublicAchievements(),
+    getPublicStatistics(),
+    getPublicHomeContent(),
+  ]);
+  const hero = homeContent.find((content) => content.key === 'home.hero');
+  const history = homeContent.find((content) => content.key === 'home.history');
+  const partnership = homeContent.find((content) => content.key === 'home.partnership');
   const featuredEvents = grouped.upcoming
     .filter((event) => event.is_featured)
     .sort(
@@ -216,58 +110,43 @@ export async function getHome(): Promise<HomeView> {
         new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime(),
     );
   return {
-    heading: textContent('home.hero', 'heading'),
-    introduction: textContent('home.hero', 'introduction'),
-    statistics: statistics(),
-    history: textContent('home.history', 'summary'),
-    achievements: achievementViews(),
-    projects: publishedProjects().slice(0, 3),
-    divisions: publishedDivisions().map(divisionSummary),
+    heading: hero?.heading ?? null,
+    introduction: hero?.introduction ?? null,
+    statistics: statisticsFromApi.slice(0, 3),
+    history: history?.summary ?? null,
+    achievements: achievementsFromApi.slice(0, 3),
+    projects: projectsFromApi.filter((project) => project.is_featured).slice(0, 3),
+    divisions: divisionsFromApi,
     events: (featuredEvents.length > 0 ? featuredEvents : grouped.upcoming).slice(0, 3),
-    partnership: textContent('home.partnership', 'summary'),
+    partnership: partnership?.summary ?? null,
   };
 }
 
 export async function getAbout(): Promise<AboutView> {
+  const [sections, timeline] = await Promise.all([
+    getPublicAboutSections(),
+    getPublicTimeline(),
+  ]);
   return {
-    introduction: textContent('about.introduction', 'text'),
-    mission: textContent('about.mission', 'text'),
-    vision: textContent('about.vision', 'text'),
-    timeline: timeline(),
+    sections,
+    timeline,
   };
 }
 
 export async function getDivisions(): Promise<DivisionSummary[]> {
-  return publishedDivisions().map(divisionSummary);
+  return getPublicDivisions();
 }
 
 export async function getDivision(slug: string): Promise<DivisionView | null> {
-  const division = publishedDivisions().find((item) => item.slug === slug);
-  if (!division) {
-    return null;
-  }
-  const media = divisionMedia
-    .filter((item) => item.division_id === division.id)
-    .sort((a, b) => a.display_order - b.display_order)
-    .flatMap((item) => {
-      const asset = mediaById(item.media_id);
-      return asset ? [asset] : [];
-    });
-  return {
-    ...divisionSummary(division),
-    technologies: division.technologies,
-    activities: division.activities,
-    media,
-    projects: publishedProjects().filter((item) => item.division_id === division.id),
-  };
+  return getPublicDivision(slug);
 }
 
 export async function getProjects(): Promise<ProjectView[]> {
-  return publishedProjects();
+  return getPublicProjects();
 }
 
 export async function getProject(slug: string): Promise<ProjectView | null> {
-  return publishedProjects().find((item) => item.slug === slug) ?? null;
+  return getPublicProject(slug);
 }
 
 export async function getEvents(): Promise<EventGroups> {

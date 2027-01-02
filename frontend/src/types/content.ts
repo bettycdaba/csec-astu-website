@@ -138,6 +138,14 @@ export type AchievementView = {
   is_placeholder?: boolean;
 };
 
+export type AdminAchievementView = AchievementView & {
+  is_verified: boolean;
+  display_order: number;
+  status: ContentStatus;
+  published_at: string | null;
+  version: number;
+};
+
 export type TimelineView = {
   id: string;
   year: number;
@@ -148,6 +156,12 @@ export type TimelineView = {
   display_order: number;
 };
 
+export type AdminTimelineView = TimelineView & {
+  status: ContentStatus;
+  published_at: string | null;
+  version: number;
+};
+
 export type StatisticView = {
   id: string;
   key: string;
@@ -155,6 +169,53 @@ export type StatisticView = {
   figure: string;
   as_of: string | null;
   is_placeholder?: boolean;
+};
+
+export type AboutSectionKey =
+  | 'about.introduction'
+  | 'about.mission'
+  | 'about.vision';
+
+export type AboutSectionView = {
+  id: string;
+  key: AboutSectionKey;
+  title: string;
+  text: string;
+  display_order: number;
+};
+
+export type AdminAboutSectionView = AboutSectionView & {
+  status: ContentStatus;
+  published_at: string | null;
+  version: number;
+};
+
+export type HomeContentKey =
+  | 'home.hero'
+  | 'home.history'
+  | 'home.partnership';
+
+export type HomeContentView = {
+  id: string;
+  key: HomeContentKey;
+  heading: string | null;
+  introduction: string | null;
+  summary: string | null;
+};
+
+export type AdminHomeContentView = HomeContentView & {
+  title: string;
+  status: ContentStatus;
+  published_at: string | null;
+  version: number;
+};
+
+export type AdminStatisticView = StatisticView & {
+  is_verified: boolean;
+  display_order: number;
+  status: ContentStatus;
+  published_at: string | null;
+  version: number;
 };
 
 export type DivisionSummary = {
@@ -169,7 +230,20 @@ export type DivisionView = DivisionSummary & {
   technologies: string[];
   activities: string | null;
   media: MediaAsset[];
-  projects: ProjectView[];
+  projects: DivisionProjectView[];
+};
+
+export type DivisionProjectView = Pick<
+  ProjectView,
+  'id' | 'title' | 'slug' | 'summary'
+>;
+
+export type AdminDivisionView = DivisionView & {
+  status: ContentStatus;
+  display_order: number;
+  published_at: string | null;
+  project_count: number;
+  version: number;
 };
 
 export type ProjectView = {
@@ -190,6 +264,13 @@ export type ProjectView = {
   display_order: number;
   cover: MediaAsset | null;
   screenshots: MediaAsset[];
+};
+
+export type AdminProjectView = ProjectView & {
+  status: ContentStatus;
+  published_at: string | null;
+  outcomes_verified: boolean;
+  version: number;
 };
 
 export type EventView = {
@@ -238,9 +319,7 @@ export type HomeView = {
 };
 
 export type AboutView = {
-  introduction: string | null;
-  mission: string | null;
-  vision: string | null;
+  sections: AboutSectionView[];
   timeline: TimelineView[];
 };
 

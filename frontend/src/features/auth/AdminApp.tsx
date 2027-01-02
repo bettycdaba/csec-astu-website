@@ -2,6 +2,13 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from '../../components/Link';
 import { navigate, usePageTitle } from '../../lib/route';
 import AdminEventsApp from './AdminEventsApp';
+import AdminDivisionsApp from '../divisions/AdminDivisionsApp';
+import AdminProjectsApp from '../projects/AdminProjectsApp';
+import AdminTimelineApp from '../timeline/AdminTimelineApp';
+import AdminAchievementsApp from '../achievements/AdminAchievementsApp';
+import AdminStatisticsApp from '../siteContent/AdminStatisticsApp';
+import AdminAboutApp from '../siteContent/AdminAboutApp';
+import AdminHomeContentApp from '../siteContent/AdminHomeContentApp';
 import {
   ApiError,
   getCurrentSession,
@@ -12,12 +19,37 @@ import {
 } from '../../services/authService';
 import type { AdminRole, AdminUserView } from '../../types/auth';
 
-type AdminSection = 'dashboard' | 'login' | 'accounts' | 'events';
+type AdminSection =
+  | 'dashboard'
+  | 'login'
+  | 'accounts'
+  | 'events'
+  | 'divisions'
+  | 'projects'
+  | 'timeline'
+  | 'achievements'
+  | 'statistics'
+  | 'about-content'
+  | 'homepage-content';
 
 type AdminAppProps = {
   section: AdminSection;
   eventMode?: 'list' | 'new' | 'edit' | 'preview';
   eventId?: string;
+  divisionMode?: 'list' | 'new' | 'edit' | 'preview';
+  divisionId?: string;
+  projectMode?: 'list' | 'new' | 'edit' | 'preview';
+  projectId?: string;
+  timelineMode?: 'list' | 'new' | 'edit' | 'preview';
+  timelineId?: string;
+  achievementMode?: 'list' | 'new' | 'edit' | 'preview';
+  achievementId?: string;
+  statisticMode?: 'list' | 'new' | 'edit' | 'preview';
+  statisticId?: string;
+  aboutMode?: 'list' | 'new' | 'edit' | 'preview';
+  aboutSectionId?: string;
+  homeMode?: 'list' | 'new' | 'edit' | 'preview';
+  homeContentId?: string;
 };
 
 function useSlowNotice(active: boolean, delayMs = 4000): boolean {
@@ -174,15 +206,60 @@ function DashboardView({ user }: { user: AdminUserView }) {
         <section className="rounded-2xl border border-line bg-white p-5">
           <h2 className="font-display text-lg font-semibold text-navy">Content modules</h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            Event management is available now. Divisions, projects, timeline, site content, and
-            inquiries are planned for later phases.
+            Manage and publish events, divisions, projects, timeline entries, and verified
+            achievements, statistics, About content, and homepage copy. Inquiries will be added
+            in a later phase.
           </p>
-          <Link
-            href="/admin/events"
-            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-action px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            Manage events
-          </Link>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link
+              href="/admin/events"
+              className="inline-flex min-h-11 items-center rounded-lg bg-action px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              Manage events
+            </Link>
+            <Link
+              href="/admin/divisions"
+              className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-navy hover:bg-slate-50"
+            >
+              Manage divisions
+            </Link>
+            <Link
+              href="/admin/projects"
+              className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-navy hover:bg-slate-50"
+            >
+              Manage projects
+            </Link>
+            <Link
+              href="/admin/timeline"
+              className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-navy hover:bg-slate-50"
+            >
+              Manage timeline
+            </Link>
+            <Link
+              href="/admin/achievements"
+              className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-navy hover:bg-slate-50"
+            >
+              Manage achievements
+            </Link>
+            <Link
+              href="/admin/statistics"
+              className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-navy hover:bg-slate-50"
+            >
+              Manage statistics
+            </Link>
+            <Link
+              href="/admin/about-content"
+              className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-navy hover:bg-slate-50"
+            >
+              Manage About content
+            </Link>
+            <Link
+              href="/admin/homepage-content"
+              className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-navy hover:bg-slate-50"
+            >
+              Manage homepage copy
+            </Link>
+          </div>
         </section>
 
         {user.role === 'super_admin' && (
@@ -399,7 +476,25 @@ function AccountsView({
   );
 }
 
-export default function AdminApp({ section, eventMode, eventId }: AdminAppProps) {
+export default function AdminApp({
+  section,
+  eventMode,
+  eventId,
+  divisionMode,
+  divisionId,
+  projectMode,
+  projectId,
+  timelineMode,
+  timelineId,
+  achievementMode,
+  achievementId,
+  statisticMode,
+  statisticId,
+  aboutMode,
+  aboutSectionId,
+  homeMode,
+  homeContentId,
+}: AdminAppProps) {
   const [user, setUser] = useState<AdminUserView | null>(null);
   const [checking, setChecking] = useState(true);
   const [checkError, setCheckError] = useState<string | null>(null);
@@ -510,6 +605,13 @@ export default function AdminApp({ section, eventMode, eventId }: AdminAppProps)
   const navItems: Array<{ href: string; label: string; active: boolean }> = [
     { href: '/admin', label: 'Dashboard', active: section === 'dashboard' },
     { href: '/admin/events', label: 'Events', active: section === 'events' },
+    { href: '/admin/divisions', label: 'Divisions', active: section === 'divisions' },
+    { href: '/admin/projects', label: 'Projects', active: section === 'projects' },
+    { href: '/admin/timeline', label: 'Timeline', active: section === 'timeline' },
+    { href: '/admin/achievements', label: 'Achievements', active: section === 'achievements' },
+    { href: '/admin/statistics', label: 'Statistics', active: section === 'statistics' },
+    { href: '/admin/about-content', label: 'About', active: section === 'about-content' },
+    { href: '/admin/homepage-content', label: 'Homepage', active: section === 'homepage-content' },
     ...(user.role === 'super_admin'
       ? [{ href: '/admin/accounts', label: 'Accounts', active: section === 'accounts' }]
       : []),
@@ -608,6 +710,48 @@ export default function AdminApp({ section, eventMode, eventId }: AdminAppProps)
             <AdminEventsApp
               mode={eventMode ?? 'list'}
               eventId={eventId}
+              onAuthExpired={handleSessionRevoked}
+            />
+          ) : section === 'divisions' ? (
+            <AdminDivisionsApp
+              mode={divisionMode ?? 'list'}
+              divisionId={divisionId}
+              onAuthExpired={handleSessionRevoked}
+            />
+          ) : section === 'projects' ? (
+            <AdminProjectsApp
+              mode={projectMode ?? 'list'}
+              projectId={projectId}
+              onAuthExpired={handleSessionRevoked}
+            />
+          ) : section === 'timeline' ? (
+            <AdminTimelineApp
+              mode={timelineMode ?? 'list'}
+              entryId={timelineId}
+              onAuthExpired={handleSessionRevoked}
+            />
+          ) : section === 'achievements' ? (
+            <AdminAchievementsApp
+              mode={achievementMode ?? 'list'}
+              achievementId={achievementId}
+              onAuthExpired={handleSessionRevoked}
+            />
+          ) : section === 'statistics' ? (
+            <AdminStatisticsApp
+              mode={statisticMode ?? 'list'}
+              statisticId={statisticId}
+              onAuthExpired={handleSessionRevoked}
+            />
+          ) : section === 'about-content' ? (
+            <AdminAboutApp
+              mode={aboutMode ?? 'list'}
+              sectionId={aboutSectionId}
+              onAuthExpired={handleSessionRevoked}
+            />
+          ) : section === 'homepage-content' ? (
+            <AdminHomeContentApp
+              mode={homeMode ?? 'list'}
+              contentId={homeContentId}
               onAuthExpired={handleSessionRevoked}
             />
           ) : (
