@@ -60,7 +60,7 @@ export type Route =
       homeMode: 'list' | 'new' | 'edit' | 'preview';
       homeContentId?: string;
     }
-  | { page: 'admin'; section: 'contact'; preview: boolean }
+  | { page: 'admin'; section: 'contact' | 'partnerships'; preview: boolean }
   | { page: 'not-found' };
 
 const NAVIGATION_EVENT = 'csec:navigation';
@@ -86,10 +86,10 @@ export function parseRoute(pathname: string): Route {
     if (parts[0] === 'admin') return { page: 'admin', section: 'dashboard' };
     return { page: 'not-found' };
   }
-  if (parts[0] === 'admin' && parts[1] === 'contact') {
-    if (parts.length === 2) return { page: 'admin', section: 'contact', preview: false };
+  if (parts[0] === 'admin' && (parts[1] === 'contact' || parts[1] === 'partnerships')) {
+    if (parts.length === 2) return { page: 'admin', section: parts[1], preview: false };
     if (parts.length === 3 && parts[2] === 'preview') {
-      return { page: 'admin', section: 'contact', preview: true };
+      return { page: 'admin', section: parts[1], preview: true };
     }
     return { page: 'not-found' };
   }

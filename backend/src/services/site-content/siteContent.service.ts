@@ -1,3 +1,4 @@
+import { Partnerships } from './partnership.service.js';
 import {
   contactDraftSchema,
   publicContactSchema,
@@ -413,6 +414,8 @@ export class SiteContentService {
     private readonly store: SiteContentStore,
     private readonly clock: () => Date = () => new Date(),
   ) {}
+
+  get partnerships() { return new Partnerships(this.store, this.clock); }
 
   async getPublicContact(): Promise<PublicContactView> {
     const row = await this.store.getContact(true);

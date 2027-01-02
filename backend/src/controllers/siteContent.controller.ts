@@ -52,6 +52,46 @@ function getHomeContentId(request: AuthenticatedRequest): string {
 }
 
 export function createSiteContentController(service: SiteContentService) {
+  function partnership(
+    action:
+      'public' | 'read' | Parameters<typeof service.partnerships.write>[0],
+  ) {
+    return async (
+      request: AuthenticatedRequest,
+      response: Response,
+      next: NextFunction,
+    ) => {
+      try {
+        response.setHeader('Cache-Control', 'no-store');
+        const api = service.partnerships;
+        if (action === 'public') {
+          response.json(await api.published());
+          return;
+        }
+        if (!request.auth)
+          throw new AppError(
+            401,
+            'UNAUTHORIZED',
+            'Authentication is required.',
+          );
+        const id = request.params.id as string | undefined;
+        if (action === 'read') {
+          response.json(await api.read(id));
+          return;
+        }
+        const data = await api.write(
+          action,
+          request.auth.user.id,
+          request.body,
+          id,
+        );
+        response.status(action === 'created' ? 201 : 200).json(data);
+      } catch (error) {
+        next(error);
+      }
+    };
+  }
+
   function contactId(request: AuthenticatedRequest) {
     const result = contactIdSchema.safeParse(request.params.id);
     if (!result.success)
@@ -111,6 +151,7 @@ export function createSiteContentController(service: SiteContentService) {
   }
 
   return {
+    partnership,
     async publicContact(
       _request: AuthenticatedRequest,
       response: Response,

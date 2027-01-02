@@ -1,3 +1,4 @@
+import { PartnershipContent } from './components/PartnershipContent';
 import { ContactContent, ContactFooter } from './components/ContactContent';
 import type { ContentState } from './lib/useContent';
 import { lazy, Suspense, useState } from 'react';
@@ -249,7 +250,7 @@ function PartnerPage() {
   usePageTitle('Partner With Us | CSEC ASTU');
   if (state.status === 'loading') return <><PageHeading title="Partner With Us" /><LoadingState /></>;
   if (state.status === 'error') return <><PageHeading title="Partner With Us" /><ErrorState /></>;
-  return <><PageHeading eyebrow="Work with us" title="Partner With Us" description={state.data.introduction ?? 'Explore ways to connect with CSEC ASTU.'} />{state.data.offers.length > 0 && <section aria-label="Partnership opportunities" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{state.data.offers.map((offer) => <article key={offer.interest} className="rounded-2xl border border-line bg-white p-5"><h2 className="font-display text-lg font-semibold text-navy">{offer.title}</h2>{isPlaceholderText(offer.description) && <div className="mt-2"><PlaceholderBadge /></div>}<p className="mt-3 leading-7 text-slate-600">{offer.description}</p></article>)}</section>}<section id="inquiry-form" className="mt-12 rounded-2xl border border-line bg-white p-6 sm:p-8"><p className="text-sm font-semibold uppercase tracking-wider text-action">Partnership inquiry</p><h2 className="mt-1 font-display text-2xl font-semibold text-navy">Start a conversation</h2><p className="mt-2 text-slate-600">Form preview only. Inquiry submission is not connected yet.</p><form className="mt-6 grid gap-4 sm:grid-cols-2" onSubmit={(event) => event.preventDefault()}><label className="grid gap-2 text-sm font-semibold text-slate-700">Company name<input name="company" autoComplete="organization" className="rounded-lg border border-slate-300 px-3 py-2.5 font-normal" /></label><label className="grid gap-2 text-sm font-semibold text-slate-700">Contact person<input name="contact" autoComplete="name" className="rounded-lg border border-slate-300 px-3 py-2.5 font-normal" /></label><label className="grid gap-2 text-sm font-semibold text-slate-700">Work email<input name="email" type="email" autoComplete="email" className="rounded-lg border border-slate-300 px-3 py-2.5 font-normal" /></label><label className="grid gap-2 text-sm font-semibold text-slate-700">Collaboration interest<select name="interest" defaultValue="" className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal"><option value="" disabled>Select an interest</option>{state.data.offers.map((offer) => <option key={offer.interest} value={offer.interest}>{offer.title}</option>)}</select></label><label className="grid gap-2 text-sm font-semibold text-slate-700 sm:col-span-2">Message<textarea name="message" rows={5} className="resize-y rounded-lg border border-slate-300 px-3 py-2.5 font-normal" /></label><div className="sm:col-span-2"><button type="submit" disabled className="cursor-not-allowed rounded-lg bg-slate-300 px-5 py-3 font-semibold text-slate-600">Send inquiry</button></div></form></section></>;
+  return <PartnershipContent data={state.data} />;
 }
 
 function ContactPage({ state }: { state: ContactState }) {
@@ -284,6 +285,7 @@ function App() {
       <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-sm text-slate-700">Loading administration...</div>}>
         <AdminApp
           section={route.section}
+          partnershipsPreview={route.section === 'partnerships' && route.preview}
           contactPreview={route.section === 'contact' && route.preview}
           eventMode={route.section === 'events' ? route.eventMode : undefined}
           eventId={route.section === 'events' ? route.eventId : undefined}

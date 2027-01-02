@@ -1,3 +1,4 @@
+import AdminPartnershipsApp from '../siteContent/AdminPartnershipsApp';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from '../../components/Link';
 import { navigate, usePageTitle } from '../../lib/route';
@@ -22,6 +23,7 @@ import type { AdminRole, AdminUserView } from '../../types/auth';
 
 type AdminSection =
   | 'contact'
+  | 'partnerships'
   | 'dashboard'
   | 'login'
   | 'accounts'
@@ -36,6 +38,7 @@ type AdminSection =
 
 type AdminAppProps = {
   section: AdminSection;
+  partnershipsPreview?: boolean;
   contactPreview?: boolean;
   eventMode?: 'list' | 'new' | 'edit' | 'preview';
   eventId?: string;
@@ -262,6 +265,7 @@ function DashboardView({ user }: { user: AdminUserView }) {
             >
               Manage homepage copy
             </Link>
+            <Link href="/admin/partnerships" className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink">Manage partnerships</Link>
             <Link href="/admin/contact" className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink">
               Manage contact information
             </Link>
@@ -498,6 +502,7 @@ export default function AdminApp({
   statisticId,
   aboutMode,
   aboutSectionId,
+  partnershipsPreview,
   contactPreview,
   homeMode,
   homeContentId,
@@ -618,6 +623,7 @@ export default function AdminApp({
     { href: '/admin/achievements', label: 'Achievements', active: section === 'achievements' },
     { href: '/admin/statistics', label: 'Statistics', active: section === 'statistics' },
     { href: '/admin/about-content', label: 'About', active: section === 'about-content' },
+    { href: '/admin/partnerships', label: 'Partnerships', active: section === 'partnerships' },
     { href: '/admin/contact', label: 'Contact', active: section === 'contact' },
     { href: '/admin/homepage-content', label: 'Homepage', active: section === 'homepage-content' },
     ...(user.role === 'super_admin'
@@ -756,6 +762,8 @@ export default function AdminApp({
               sectionId={aboutSectionId}
               onAuthExpired={handleSessionRevoked}
             />
+          ) : section === 'partnerships' ? (
+            <AdminPartnershipsApp key={partnershipsPreview ? 'preview' : 'edit'} preview={Boolean(partnershipsPreview)} onAuthExpired={handleSessionRevoked} />
           ) : section === 'contact' ? (
             <AdminContactApp
               key={contactPreview ? 'preview' : 'edit'}

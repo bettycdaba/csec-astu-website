@@ -1,3 +1,5 @@
+import {AppError} from '../../utils/errors.js';
+import {keys} from '../../validators/partnership.validators.js';
 import { validateStatisticPublication } from '../../validators/siteContent.validators.js';
 import { checkVersion, conditionalWriteFailure } from '../../validators/contentLifecycle.validators.js';
 import type { Prisma, PrismaClient } from '@prisma/client';
@@ -88,7 +90,27 @@ export type ContactWrite = {
   };
 };
 
+export type PartnerPatch = {
+  key: string;
+  id?: string;
+  version?: number;
+  data: {
+    value?: Prisma.InputJsonObject;
+    isVerified?: boolean;
+    status?: 'published' | 'hidden';
+    publishedData?: Prisma.InputJsonObject;
+  };
+};
+export type PartnerWrite = {
+  actorId: string;
+  now: Date;
+  action: string;
+  plan: (rows: SiteContentRecord[]) => PartnerPatch[];
+};
+
 export interface SiteContentStore {
+ listPartners(publicOnly:boolean):Promise<SiteContentRecord[]>;
+ writePartners(write:PartnerWrite):Promise<SiteContentRecord[]>;
   getContact(publicOnly: boolean): Promise<SiteContentRecord | null>;
   writeContact(write: ContactWrite): Promise<SiteContentRecord | null>;
   listPublicStatistics(): Promise<SiteContentRecord[]>;
@@ -260,6 +282,83 @@ export function createPrismaSiteContentStore(
   prisma: PrismaClient,
 ): SiteContentStore {
   return {
+    async listPartners(publicOnly) {
+      const rows = await prisma.siteContent.findMany({
+        where: {
+          key: { in: [...keys] },
+          isStatistic: false,
+          ...(publicOnly ? { status: 'published' } : {}),
+        },
+      });
+      return rows.map(mapRecord);
+    },
+    async writePartners({ actorId, now, action, plan }) {
+      try {
+        return await prisma.$transaction(
+          async (tx) => {
+            const where = { key: { in: [...keys] }, isStatistic: false };
+            const rows = await tx.siteContent.findMany({ where });
+            const patches = plan(rows.map(mapRecord)).sort((a, b) =>
+              a.key.localeCompare(b.key),
+            );
+            const results: SiteContentRecord[] = [];
+            for (const { id, version, key, data } of patches) {
+              const meta = { updatedBy: actorId, updatedAt: now };
+              const row = id
+                ? await tx.siteContent
+                    .update({
+                      where: { id, key, isStatistic: false, version },
+                      data: {
+                        ...data,
+                        ...meta,
+                        version: { increment: 1 },
+                        ...(action === 'published'
+                          ? { publishedAt: now, publishedBy: actorId }
+                          : {}),
+                      },
+                    })
+                    .catch(conditionalWriteFailure)
+                : await tx.siteContent.create({
+                    data: {
+                      key,
+                      isStatistic: false,
+                      status: 'draft',
+                      value: data.value!,
+                      isVerified: data.isVerified!,
+                      createdBy: actorId,
+                      createdAt: now,
+                      ...meta,
+                    },
+                  });
+              await tx.auditLog.create({
+                data: {
+                  actorId,
+                  action: 'site_content.partner.' + action,
+                  entityType: 'site_content',
+                  entityId: row.id,
+                  createdAt: now,
+                },
+              });
+              results.push(mapRecord(row));
+            }
+            return results;
+          },
+          { isolationLevel: 'Serializable' },
+        );
+      } catch (error) {
+        if (
+          isDuplicateKey(error) ||
+          (error instanceof Error && 'code' in error && error.code === 'P2034')
+        )
+          throw new AppError(
+            409,
+            'STALE_CONTENT',
+            'Partnership content changed. Reload before retrying.',
+          );
+        throw error;
+      }
+    },
+
     async getContact(publicOnly) {
       const row = await prisma.siteContent.findUnique({
         where: {

@@ -19,6 +19,18 @@ export function createSiteContentRoutes(deps: {
   ];
 
   const contactWrite = [...adminAccess, checkOrigin, requireCsrf];
+  const partner = controller.partnership;
+  const base = '/partnerships/admin';
+  const writes = [...adminAccess, checkOrigin, requireCsrf];
+  router.get('/partnerships', partner('public'));
+  router.get(base, ...adminAccess, partner('read'));
+  router.post(base, ...writes, partner('created'));
+  router.patch(base + '/order', ...writes, partner('saved_order'));
+  router.post(base + '/order/publish', ...writes, partner('published_order'));
+  router.get(base + '/:id', ...adminAccess, partner('read'));
+  router.patch(base + '/:id', ...writes, partner('updated'));
+  router.post(base + '/:id/publish', ...writes, partner('published'));
+  router.post(base + '/:id/hide', ...writes, partner('hidden'));
   router.get('/contact', controller.publicContact);
   router.get('/contact/admin', ...adminAccess, controller.adminContact);
   router.post('/contact/admin', ...contactWrite, controller.createContact);

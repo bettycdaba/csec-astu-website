@@ -351,3 +351,22 @@ export type AdminContact = ContactDraft & {
   hasDraftChanges: boolean;
   publishedAt: string | null;
 };
+
+export type PartnerKey =
+  'partner.introduction' | `partner.${Exclude<PartnershipInterest, 'other'>}`;
+export type PartnerDraft = {
+  key: PartnerKey;
+  text?: string;
+  title?: string;
+  description?: string;
+  evidenceNote: string | null;
+  isVerified: boolean;
+};
+export type AdminPartner = PartnerDraft & {
+  id: string;
+  version: number;
+  displayOrder?: number;
+  interest: PartnershipInterest | null;
+  status: 'published' | 'draft' | 'hidden';
+  hasDraftChanges: boolean;
+};

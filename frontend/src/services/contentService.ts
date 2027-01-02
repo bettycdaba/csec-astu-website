@@ -1,6 +1,3 @@
-import {
-  siteContent,
-} from '../data/placeholders';
 import type {
   AboutView,
   ContactView,
@@ -9,15 +6,12 @@ import type {
   EventGroups,
   EventView,
   HomeView,
-  JsonValue,
   PartnerView,
-  PartnershipInterest,
-  PartnershipOffer,
   ProjectView,
-  SiteContent,
 } from '../types/content';
 import {
   getPublicContact,
+  getPublicPartnerships,
   getPublicAboutSections,
   getPublicHomeContent,
   getPublicStatistics,
@@ -27,45 +21,6 @@ import { getPublicDivision, getPublicDivisions } from './divisionService';
 import { getPublicProject, getPublicProjects } from './projectService';
 import { getPublicTimeline } from './timelineService';
 import { getPublicAchievements } from './achievementService';
-
-/** The data access layer; remaining placeholder-backed types are migrated in separate batches. */
-
-const partnerOffers: { interest: PartnershipInterest; key: string }[] = [
-  { interest: 'sponsorship', key: 'partner.sponsorship' },
-  { interest: 'workshop', key: 'partner.workshop' },
-  { interest: 'mentorship', key: 'partner.mentorship' },
-  { interest: 'collaboration', key: 'partner.collaboration' },
-  { interest: 'internship', key: 'partner.internship' },
-  { interest: 'recruitment', key: 'partner.recruitment' },
-];
-
-function readString(value: JsonValue | undefined): string | null {
-  return typeof value === 'string' && value.trim() ? value : null;
-}
-
-function publishedByKey(key: string): SiteContent | undefined {
-  return siteContent.find((item) => item.key === key && item.status === 'published');
-}
-
-function textContent(key: string, field: string): string | null {
-  const content = publishedByKey(key);
-  return content ? readString(content.value[field]) : null;
-}
-
-function partnershipOffers(): PartnershipOffer[] {
-  return partnerOffers.flatMap(({ interest, key }) => {
-    const content = publishedByKey(key);
-    if (!content || content.value.interest !== interest) {
-      return [];
-    }
-    const title = readString(content.value.title);
-    const description = readString(content.value.description);
-    if (!title || !description) {
-      return [];
-    }
-    return [{ interest, title, description }];
-  });
-}
 
 export async function getHome(): Promise<HomeView> {
   const [
@@ -142,10 +97,7 @@ export async function getEvent(slug: string): Promise<EventView | null> {
 }
 
 export async function getPartner(): Promise<PartnerView> {
-  return {
-    introduction: textContent('partner.introduction', 'text'),
-    offers: partnershipOffers(),
-  };
+  return getPublicPartnerships();
 }
 
 export async function getContact(): Promise<ContactView | null> {

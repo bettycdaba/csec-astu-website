@@ -1,3 +1,4 @@
+import type {AdminPartner,PartnerView} from '../types/content';
 import type {
   AdminContact, ContactDraft, ContactView,
   AboutSectionKey,
@@ -468,4 +469,25 @@ export async function changeContactStatus(
     { method: 'POST', body: { version: record.version }, includeCsrf: true },
   );
   return result.contact;
+}
+
+const partners = '/site-content/partnerships';
+export async function getPublicPartnerships(): Promise<PartnerView> {
+  const response = await fetch(API_PREFIX + partners, {
+    credentials: 'omit',
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Unable to load partnerships.');
+  return response.json();
+}
+export async function adminPartners(
+  path = '',
+  method: 'GET' | 'PATCH' | 'POST' = 'GET',
+  body?: object,
+) {
+  const result = await requestAuthenticatedJson<{ records: AdminPartner[] }>(
+    partners + '/admin' + path,
+    { method, body, includeCsrf: method !== 'GET' },
+  );
+  return result.records;
 }

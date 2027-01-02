@@ -1,3 +1,4 @@
+import type { PartnerWrite } from '../src/services/site-content/siteContent.store.js';
 import { checkVersion } from '../src/validators/contentLifecycle.validators.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -145,6 +146,40 @@ describe('Phase 4 statistic request validation', () => {
 });
 
 class InMemorySiteContentStore implements SiteContentStore {
+  partners: SiteContentRecord[] = [];
+  partnerActions: string[] = [];
+  async listPartners(publicOnly: boolean) {
+    return this.partners.filter((r) => !publicOnly || r.status === 'published');
+  }
+  async writePartners({ action, now, plan }: PartnerWrite) {
+    const patches = plan(this.partners);
+    const results = patches.map(({ key, data }) => {
+      const old = this.partners.find((r) => r.key === key);
+      return {
+        id: old?.id ?? crypto.randomUUID(),
+        key,
+        isStatistic: false,
+        asOf: null,
+        status: data.status ?? old?.status ?? 'draft',
+        value: data.value ?? old?.value ?? {},
+        isVerified: data.isVerified ?? old?.isVerified ?? false,
+        publishedData: data.publishedData ?? old?.publishedData ?? null,
+        publishedAt: action === 'published' ? now : (old?.publishedAt ?? null),
+        createdAt: old?.createdAt ?? now,
+        updatedAt: now,
+        version: (old?.version ?? 0) + 1,
+      };
+    });
+    this.partners = [
+      ...this.partners.filter(
+        (r) => !results.some((item) => item.key === r.key),
+      ),
+      ...results,
+    ];
+    this.partnerActions.push(...results.map(() => action));
+    return results;
+  }
+
   contact: SiteContentRecord | null = null;
   contactActions: string[] = [];
 
@@ -1210,7 +1245,7 @@ it('omits undated or invalid legacy statistic snapshots without changing the rec
   }
 });
 
-async function contactApi() {
+async function contactApi(modulePath = '/contact') {
   const { server, siteContentUrl, store } = await startSiteContentApi();
   const call = async (
     path = '',
@@ -1220,7 +1255,7 @@ async function contactApi() {
     csrf = true,
     origin = 'http://localhost:5173',
   ) => {
-    const response = await fetch(siteContentUrl + '/contact' + path, {
+    const response = await fetch(siteContentUrl + modulePath + path, {
       method,
       headers: {
         'Content-Type': 'application/json',
@@ -1464,4 +1499,310 @@ it('a changed email or visible link requires fresh approval, a private note does
     i === 0 ? { ...link, isVisible: false } : link,
   );
   assert.equal((await edit({ socialLinks }, 4)).isVerified, false);
+});
+
+const partnerSample = {
+  key: 'partner.workshop',
+  title: 'Test title',
+  description: 'Test description',
+  isVerified: true,
+  evidenceNote: 'Private test note',
+};
+type PartnerCall = Awaited<ReturnType<typeof contactApi>>['call'];
+async function createPartner(call: PartnerCall, input: object = partnerSample) {
+  const result = await call('/admin', 'POST', input);
+  assert.equal(result.status, 201);
+  return result.records[0];
+}
+it('PT-01?04: empty, private introduction, verification and public allowlist', async (t) => {
+  const { call, close } = await contactApi('/partnerships');
+  t.after(close);
+  assert.deepEqual((await call()).offers, []);
+  const input = {
+    key: 'partner.introduction',
+    text: 'Test intro',
+    isVerified: false,
+    evidenceNote: 'Private',
+  };
+  const row = await createPartner(call, input);
+  assert.equal((await call()).introduction, null);
+  const path = '/admin/' + row.id;
+  assert.equal((await call(path)).record.text, input.text);
+  assert.equal(
+    (await call(path + '/publish', 'POST', { version: 1 })).status,
+    400,
+  );
+  const edit = await call(path, 'PATCH', {
+    draft: { ...input, isVerified: true },
+    version: 1,
+  });
+  assert.equal(edit.records[0].version, 2);
+  assert.equal(
+    (await call(path + '/publish', 'POST', { version: 2 })).status,
+    200,
+  );
+  assert.deepEqual(await call(), {
+    status: 200,
+    introduction: input.text,
+    offers: [],
+  });
+  const changed = await call(path, 'PATCH', {
+    version: 3,
+    draft: { ...input, isVerified: true, text: 'Changed' },
+  });
+  assert.equal(changed.records[0].isVerified, false);
+  assert.equal((await call()).introduction, input.text);
+});
+it('PT-05?09: stable identifiers, private edits, reverify, hide and republish', async (t) => {
+  const { call, close } = await contactApi('/partnerships');
+  t.after(close);
+  const row = await createPartner(call);
+  const path = '/admin/' + row.id;
+  const publish = (version: number) =>
+    call(path + '/publish', 'POST', { version });
+  assert.equal((await publish(1)).status, 200);
+  const draft = { ...partnerSample, title: 'Edited title' };
+  const result = await call(path, 'PATCH', { draft, version: 2 });
+  assert.equal(result.records[0].isVerified, false);
+  assert.equal(result.records[0].hasDraftChanges, true);
+  assert.equal((await publish(3)).status, 400);
+  assert.deepEqual((await call()).offers, [
+    {
+      title: partnerSample.title,
+      description: partnerSample.description,
+      interest: 'workshop',
+      displayOrder: 1,
+    },
+  ]);
+  assert.equal(
+    (await call(path + '/hide', 'POST', { version: 2 })).status,
+    409,
+  );
+  assert.equal(
+    (await call(path + '/hide', 'POST', { version: 3 })).status,
+    200,
+  );
+  assert.deepEqual((await call()).offers, []);
+  await call(path, 'PATCH', { draft, version: 4 });
+  assert.equal((await publish(5)).status, 200);
+  assert.equal((await call()).offers[0].interest, 'workshop');
+  assert.equal((await call()).offers[0].title, draft.title);
+});
+it('PT-10?14: save order, stale batch, live snapshots only, hidden and private rows', async (t) => {
+  const { call, close, store } = await contactApi('/partnerships');
+  t.after(close);
+  const items = [];
+  for (const key of [
+    'workshop',
+    'mentorship',
+    'internship',
+    'recruitment',
+    'collaboration',
+    'sponsorship',
+  ]) {
+    const row = await createPartner(call, {
+      ...partnerSample,
+      key: 'partner.' + key,
+    });
+    const path = '/admin/' + row.id;
+    let version = 1;
+    if (items.length < 3) {
+      assert.equal(
+        (await call(path + '/publish', 'POST', { version })).status,
+        200,
+      );
+      version++;
+    }
+    if (key === 'internship') {
+      await call(path + '/hide', 'POST', { version });
+      version++;
+    }
+    if (key === 'workshop') {
+      await call(path, 'PATCH', {
+        version,
+        draft: { ...partnerSample, description: 'Private revision' },
+      });
+      version++;
+    }
+    items.unshift({ id: row.id, version, displayOrder: 6 - items.length });
+  }
+  const before = structuredClone(store.partners);
+  const count = store.partnerActions.length;
+  const stale = structuredClone(items);
+  stale[5].version--;
+  assert.equal(
+    (await call('/admin/order', 'PATCH', { items: stale })).status,
+    409,
+  );
+  assert.deepEqual(store.partners, before);
+  assert.equal(store.partnerActions.length, count);
+  const result = await call('/admin/order', 'PATCH', { items });
+  assert.equal(result.records.length, 6);
+  for (const item of items) item.version++;
+  assert.equal(
+    result.records.filter((r: { isVerified: boolean }) => r.isVerified).length,
+    5,
+  );
+  assert.equal((await call()).offers[0].interest, 'workshop');
+  assert.equal(
+    (await call('/admin/order/publish', 'POST', { items: stale })).status,
+    409,
+  );
+  assert.equal((await call()).offers[0].interest, 'workshop');
+  const published = await call('/admin/order/publish', 'POST', { items });
+  assert.equal(published.records.length, 2);
+  assert.equal(store.partnerActions.length, count + 8);
+  const live = (await call()).offers;
+  assert.equal(live.length, 2);
+  assert.equal(live[0].interest, 'mentorship');
+  assert.equal(live[1].description, partnerSample.description);
+});
+it('PT-15?17: duplicate category, immutable keys, invalid order and malformed snapshots', async (t) => {
+  const { call, close, store } = await contactApi('/partnerships');
+  t.after(close);
+  const row = await createPartner(call);
+  assert.equal((await call('/admin', 'POST', partnerSample)).status, 409);
+  for (const key of ['partner.other', 'contact.details', 'home.partnership'])
+    assert.equal(
+      (await call('/admin', 'POST', { ...partnerSample, key })).status,
+      400,
+    );
+  assert.equal(
+    (
+      await call('/admin/' + row.id, 'PATCH', {
+        version: 1,
+        draft: { ...partnerSample, key: 'partner.mentorship' },
+      })
+    ).status,
+    400,
+  );
+  const item = { id: row.id, displayOrder: 1, version: 1 };
+  for (const items of [
+    [],
+    [item, { ...item, displayOrder: 2 }],
+    [{ ...item, displayOrder: 0 }],
+    [{ ...item, displayOrder: 2 }],
+  ])
+    assert.equal((await call('/admin/order', 'PATCH', { items })).status, 400);
+  store.partners[0].status = 'published';
+  store.partners[0].publishedData = { ...partnerSample, displayOrder: 1 };
+  assert.deepEqual((await call()).offers, []);
+});
+it('PT-18: production content services do not import placeholders', async () => {
+  const { readFile, readdir } = await import('node:fs/promises');
+  const dir = new URL('../../frontend/src/services/', import.meta.url);
+  for (const file of await readdir(dir))
+    if (file.endsWith('.ts'))
+      assert.doesNotMatch(
+        await readFile(new URL(file, dir), 'utf8'),
+        /data\/placeholders/,
+      );
+});
+it('AUTH-01?12: partnership routes, module isolation and competing saves', async (t) => {
+  const { call, close, store } = await contactApi('/partnerships');
+  t.after(close);
+  for (const [path, method] of [
+    ['', 'GET'],
+    ['/id', 'GET'],
+    ['', 'POST'],
+    ['/id', 'PATCH'],
+    ['/id/publish', 'POST'],
+    ['/id/hide', 'POST'],
+    ['/order', 'PATCH'],
+    ['/order/publish', 'POST'],
+  ]) {
+    assert.equal(
+      (await call('/admin' + path, method, undefined, '')).status,
+      401,
+    );
+    if (method !== 'GET')
+      assert.equal(
+        (await call('/admin' + path, method, {}, 'content_admin', false))
+          .status,
+        403,
+      );
+  }
+  assert.equal(
+    (
+      await call(
+        '/admin',
+        'POST',
+        partnerSample,
+        'content_admin',
+        true,
+        'https://invalid.test',
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await call('/admin', 'GET', undefined, 'super_admin')).status,
+    200,
+  );
+  const row = await createPartner(call);
+  const patch = { version: 1, draft: partnerSample };
+  assert.equal(
+    (await call('/admin/' + firstStatisticId, 'PATCH', patch)).status,
+    404,
+  );
+  const results = await Promise.all(
+    [1, 2].map(() => call('/admin/' + row.id, 'PATCH', patch)),
+  );
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(store.partnerActions.length, 2);
+});
+
+
+it('Publishing copy keeps pending order private and rejects stale versions', async (t) => {
+  const { call, close } = await contactApi('/partnerships');
+  t.after(close);
+  const a = await createPartner(call);
+  const b = await createPartner(call, {
+    ...partnerSample,
+    key: 'partner.mentorship',
+  });
+  for (const row of [a, b])
+    assert.equal(
+      (await call('/admin/' + row.id + '/publish', 'POST', { version: 1 }))
+        .status,
+      200,
+    );
+  const items = [b, a].map((row, i) => ({
+    id: row.id,
+    version: 2,
+    displayOrder: i + 1,
+  }));
+  assert.equal((await call('/admin/order', 'PATCH', { items })).status, 200);
+  const path = '/admin/' + a.id + '/publish';
+  assert.equal((await call(path, 'POST', { version: 2 })).status, 409);
+  assert.equal((await call(path, 'POST', { version: 3 })).status, 200);
+  assert.equal((await call()).offers[0].interest, 'workshop');
+});
+it('Reject blank publication, invalid versions and introduction in order', async (t) => {
+  const { call, close } = await contactApi('/partnerships');
+  t.after(close);
+  const intro = await createPartner(call, {
+    key: 'partner.introduction',
+    text: '',
+    isVerified: true,
+    evidenceNote: null,
+  });
+  const a = await createPartner(call, { ...partnerSample, title: ' ' });
+  for (const row of [intro, a]) {
+    for (const version of [0, 1, 1.5])
+      assert.equal(
+        (await call('/admin/' + row.id + '/publish', 'POST', { version }))
+          .status,
+        400,
+      );
+  }
+  assert.equal(
+    (
+      await call('/admin/order', 'PATCH', {
+        items: [{ id: intro.id, version: 1, displayOrder: 1 }],
+      })
+    ).status,
+    404,
+  );
+  assert.deepEqual((await call()).offers, []);
 });
